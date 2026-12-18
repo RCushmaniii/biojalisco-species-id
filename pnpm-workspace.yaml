@@ -24,8 +24,8 @@ onlyBuiltDependencies:
 overrides:
   esbuild: ">=0.25.0"
   flatted: ">=3.4.2"
-  "undici@<7": ">=6.29.0 <7"
-  "undici@>=8": ">=8.10.2 <9"
+  "undici@<7": ">=6.29.1 <7"
+  "undici@>=8": ">=8.12.2 <9"
   "brace-expansion@<2": ">=1.1.21 <2"
   "brace-expansion@>=4": ">=5.0.12 <6"
   "picomatch@<3": ">=2.3.2 <3"
@@ -37,3 +37,5 @@ overrides:
   "js-yaml@<5": ">=4.3.2 <5"
   "js-yaml@>=5": ">=5.4.1 <6"
   "@humanfs/node@<0.17": ">=0.16.8 <0.17"
+  "cross-spawn@>=7": ">=7.1.1 <8"
+  "zod@>=4": ">=4.6.6 <5"
