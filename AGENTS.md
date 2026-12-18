@@ -92,24 +92,36 @@ All four APIs are best-effort with independent timeouts. If any external API is 
 - **Approval workflow** -- New observations save as `status: 'pending'`. Public gallery only shows `status: 'approved'`. Reviewer role set via Clerk `publicMetadata.role = 'reviewer'`. Review queue at `/review` with approve/reject/correct actions. Corrections snapshot original AI data to `originalAiIdentification` JSONB before overwriting. See `docs/APPROVAL-WORKFLOW.md` for full documentation.
 - **Upload validation** -- JPEG/PNG/WebP/HEIC only, 20MB client + server limit, bilingual error feedback.
 - **SiteFooter** -- Data sources (GBIF, iNaturalist, EncicloVida), partners (UdeG, CONABIO), legal links.
-- **Blob storage** -- Public access (URLs are unguessable random strings, app access gated by Clerk auth).
+- **Blob storage** -- Private access. Served through `/api/image`, which only proxies `*.private.blob.vercel-storage.com` hosts and raster image types. Do not widen either check; the reason is in the file.
 
 ## Current Focus
 
 Phase 1 complete + PWA conversion + approval workflow. Four-API pipeline, Clerk auth, Neon database, Vercel Blob storage, community gallery, theme system, mobile nav, SEO, PWA all deployed. Current priorities:
 
-- Deploy approval workflow schema migration (`pnpm db:push` + SQL to approve existing rows)
-- Set reviewer role on Dr. Rosas's Clerk account
+- Move Clerk from the development instance to a production instance on `biojalisco.cushlabs.ai` (see Known Issues)
+- Set reviewer role on Dr. Rosas's Clerk account (not confirmed as of 2026-12-18)
 - Phase 2 planning (species dashboards, geographic heatmaps)
 - Production testing with research team
 
 ## Known Issues
 
-- Vercel free tier has 10s function timeout; full pipeline (iNat + GPT-4o + GBIF + EncicloVida) can take 8-20s. Vercel Pro recommended.
+Audited 2026-12-18. Each line below was checked against the code or live production on that date.
+
+- **Production runs on a Clerk development instance.** The live sign-in page ships a `pk_test_` key and redirects through `*.clerk.accounts.dev`. Development instances are capped and not meant for real users. The custom domain `biojalisco.cushlabs.ai` is live, so a production instance is possible. The CSP in `next.config.ts` names `clerk.biojalisco-species-id.vercel.app`, which does not exist; it must become the real Clerk domain at cutover.
+- **Uploads over about 3 MB fail with a 413.** Vercel rejects request bodies over 4.5 MB before the function runs (a 6 MB POST to `/api/identify` returned 413). `lib/exif.ts` re-encodes at full native resolution, so a modern phone photo can exceed that once base64-encoded. The UI and the route both advertise 20 MB. Fix: downscale in `stripExif` (the server already resizes to 1920px).
+- **No error monitoring.** Sentry is not installed. Failures in the pipeline are `console.error` only.
+- **No automated tests in CI.** `tests/` holds three Python Playwright scripts that nothing runs. CI is lint (non-blocking, `continue-on-error`) and build.
+- **Schema changes are unversioned.** `drizzle-kit push` only; there is no migrations directory.
+- **`/observations/<not-a-uuid>` returns 500**, not 404. The id reaches Postgres unvalidated.
+- **CSP allows `'unsafe-inline'` and `'unsafe-eval'` for scripts**, which is what made the image proxy issue (fixed in #52) exploitable.
+- **Privacy page omits three processors** that receive data: Upstash (IP-keyed rate limits), OpenStreetMap Nominatim and Open-Meteo (coordinates).
+- **Two framework deprecations on Next 16.5**: the `middleware` file name (blocked, see `middleware.ts`) and the Edge runtime in `app/opengraph-image.tsx`.
+- **Domain split.** Sitemap, JSON-LD and metadata use `biojalisco.cushlabs.ai`; `robots.txt`, `site.webmanifest` and the CSP use `biojalisco-species-id.vercel.app`. Both hosts serve the app with no redirect between them.
+- Function timeout is `maxDuration = 60` in `app/api/identify/route.ts`. The full pipeline can take 8-20s.
 - iNaturalist CV API is NOT publicly available (fee-based access only). We use their public observations API for species context instead.
 - No offline support -- requires network for identification.
 - No image cropping/rotation UI -- relies on device camera orientation.
-- Blob storage uses public access -- URLs are unguessable but technically accessible without auth.
+- Blob storage is private (`access: 'private'` in `lib/blob.ts`). Images reach the browser through the public `/api/image` proxy, so anyone holding a blob URL can still view that image, including pending and rejected observations.
 - Observations page heading not yet bilingual (server component, would need client wrapper).
 
 ## Environment Setup
