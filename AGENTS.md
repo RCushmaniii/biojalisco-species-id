@@ -75,6 +75,19 @@ pnpm db:migrate   # Apply pending migrations (requires DATABASE_URL). Local .env
 pnpm db:studio    # Open Drizzle Studio
 ```
 
+## Feature Team (trial, larger work only)
+
+For a larger feature or update, Robert asks for the team in plain words ("run this through the team", "use the feature team") or types `/feature-team` followed by the objective. It starts only when he asks. It is never used for everyday prompts, and never started on the session's own judgment. He can also ask for one or two specialists by name.
+
+- The command is `.claude/skills/feature-team/SKILL.md`. The main session is the orchestrator and the developer.
+- Eight specialists live in `.claude/agents/`: `project-manager`, `solution-architect`, `database-specialist`, `security-specialist`, `ux-designer`, `accessibility-specialist`, `qa-engineer`, `code-auditor`. They review and test; they have no edit tools.
+- The flow: scope, acceptance criteria, specialist review of the plan, implementation, independent verification, corrections (three rounds at most), one delivery report. Robert makes the final call; nothing is merged before that.
+- The rule the whole thing rests on: a verifier is given the objective, the criteria and the branch, and never the developer's account of the work.
+- Only the relevant specialists run, and the count is stated before any are started. Every agent run costs money.
+- A new or renamed specialist takes a few minutes to become available to a session that is already running (observed 2026-12-18). If one is not found, wait or start a new session.
+
+Started 2026-12-18 as a test case in this repository. If a specialist keeps missing something, fix its file; that is where the lessons go.
+
 ## Identification Pipeline
 
 The `/api/identify` route runs this sequence:
@@ -127,7 +140,7 @@ Audited 2026-12-18. Each line below was checked against the code or live product
 - **Approved observations publish exact coordinates.** The public gallery and detail pages show latitude and longitude to four decimals, including for NOM-059 protected species. iNaturalist obscures locations of threatened taxa for this reason. A product decision for Dr. Rosas, not a bug.
 - **Image addresses contain the submitter's Clerk user id.** Photos are stored at `observations/<clerk user id>-<uuid>.jpg`, and that path is part of every public image URL. The id is opaque (no name or email), but it lets anyone group public observations by submitter. Removing it means changing the path in `app/api/identify/route.ts` and moving the existing blobs. The public pages no longer serialize `userId`, `reviewedBy` or `imageBlobPathname` (2026-12-18).
 - **Spanish copy is written without accents across the app** ("identificacion", "Terminos", "Politica"): about 130 strings, most in `app/faq/page.tsx` and `components/onboarding-section.tsx`. Found 2026-12-18, not yet fixed. New Spanish must be accented es-MX; `lib/workflow.ts` is.
-- **Rate-limit counters live in Neon, not Upstash, on purpose** (Robert, 2026-12-18). Upstash hibernates a database after 60 days without a request; this app is quiet enough that it happened (2026-12-07), and production ran on the per-instance fallback for eleven days. The choice was a scheduled keep-alive ping or one less vendor, and Robert chose one less vendor. Do not reintroduce Upstash or a keep-alive job. Keys are stored as `<scope>:<sha-256 prefix>`, never a raw member id or IP address, and the privacy page says so: keep the two in step. The admin page shows the store as "Neon · N active counters".
+- **Rate-limit counters live in Neon, not Upstash, on purpose** (Robert, 2026-12-18). Upstash hibernates a database after 60 days without a request; this app is quiet enough that it happened (2026-12-07), and production ran on the per-instance fallback for eleven days. The choice was a scheduled keep-alive ping or one less vendor, and Robert chose one less vendor. Do not reintroduce Upstash or a keep-alive job. Keys are stored as `<scope>:<keyed hash>` (HMAC-SHA-256, keyed with the connection string, which is never written to the table), never a raw member id or IP address. Expired counters are deleted only when a later request is counted; there is no scheduled clean-up. The privacy page says both things: keep the two in step. The admin page shows the store as "Neon · N active counters".
 - **On Vercel, a non-GET request to a path that does not exist answers 200 with the not-found page** (`POST /does-not-exist`). The not-found page is rendered on demand since the nonce policy, and Vercel gives it status 200 for write methods. Harmless on its own, but it is why `middleware.ts` answers signed-out requests to protected API routes itself instead of leaving the status to the not-found page. `next start` does not reproduce it: check against production. Measured 2026-12-18.
 - **Sentry is live** (2026-12-18): project `biojalisco-species-id`, org `cushlabsai`. `NEXT_PUBLIC_SENTRY_DSN` and `SENTRY_AUTH_TOKEN` are set on Vercel for Production and Preview, and every build uploads source maps. Checked with a real server error from a preview build: it arrived with a readable frame and source line, and with no user id or IP address attached. No Session Replay, on purpose: the reason is in `instrumentation-client.ts`. The Sentry setup wizard must not be run here; it would overwrite the hand-written, privacy-tuned config.
 - **Local `.env` points at the production database.** `pnpm db:migrate` and `pnpm db:studio` run against live data.

@@ -46,8 +46,9 @@ export const observations = pgTable('observations', {
 
 // Request counters for lib/rate-limit.ts. One row per limiter key per time
 // window. `key` never holds a raw user id or IP address: the limiter stores a
-// one-way hash. Rows are short-lived and the limiter deletes them itself once
-// `expires_at` has passed, so this table stays a few rows long.
+// keyed one-way hash. The limiter deletes expired rows itself, the next time
+// any request is counted, so this table stays a few rows long. There is no
+// scheduled job: on a day with no requests, the last rows wait for the next.
 export const rateLimits = pgTable('rate_limits', {
   key: text('key').notNull(),
   // Window number: epoch milliseconds divided by the window length.
