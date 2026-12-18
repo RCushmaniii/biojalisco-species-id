@@ -7,13 +7,14 @@ import { reverseGeocode } from "@/lib/nominatim";
 import { getElevation } from "@/lib/elevation";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { randomUUID } from "crypto";
+import { PIPELINE } from "@/lib/pipeline-config";
 
 // Extend function timeout (Hobby: max 60s, Pro: max 300s)
 export const maxDuration = 60;
 
 // Rate limit: 10 identifications per 15 minutes per user
-const RATE_LIMIT_MAX = 10;
-const RATE_LIMIT_WINDOW = 15 * 60 * 1000;
+const RATE_LIMIT_MAX = PIPELINE.identify.rateLimitMax;
+const RATE_LIMIT_WINDOW = PIPELINE.identify.rateLimitWindowMs;
 
 async function getRequiredUserId(): Promise<string> {
   try {
@@ -105,7 +106,7 @@ export async function POST(request: NextRequest) {
 
     // Observer's environment/habitat notes (truncated to limit prompt injection surface)
     const rawNotes: string | null = body.environment_notes?.trim() || null;
-    const environmentNotes = rawNotes ? rawNotes.slice(0, 500) : null;
+    const environmentNotes = rawNotes ? rawNotes.slice(0, PIPELINE.upload.maxNotesChars) : null;
 
     // EXIF metadata from client-side extraction
     const dateTaken: string | null = body.date_taken ?? null;

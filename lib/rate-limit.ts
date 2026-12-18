@@ -31,6 +31,18 @@ function getRedis(): Redis | null {
   return redis;
 }
 
+/**
+ * Says which store the limiter is really using. "memory" means Upstash is not
+ * configured and limits are per instance only. Throws if Upstash is configured
+ * but does not answer. Used by the admin status route.
+ */
+export async function checkRateLimitStore(): Promise<"upstash" | "memory"> {
+  const client = getRedis();
+  if (!client) return "memory";
+  await client.ping();
+  return "upstash";
+}
+
 // One Ratelimit instance per (max, window) config — Upstash configures the
 // limiter at construction, not per call, so we cache by config.
 const limiterCache = new Map<string, Ratelimit>();

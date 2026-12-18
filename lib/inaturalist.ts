@@ -9,6 +9,7 @@
  */
 
 import { reportUpstreamFailure } from './report';
+import { PIPELINE } from './pipeline-config';
 
 const INAT_BASE = 'https://api.inaturalist.org/v1';
 
@@ -41,10 +42,10 @@ export async function getLocalSpecies(
   const params = new URLSearchParams({
     lat: latitude.toFixed(4),
     lng: longitude.toFixed(4),
-    radius: '15',                              // km — tight radius to surface local endemics over widespread species
+    radius: String(PIPELINE.inaturalist.radiusKm),                             // km — tight radius to surface local endemics over widespread species
     taxon_id: VERTEBRATE_TAXON_IDS.join(','),  // vertebrates only
-    quality_grade: 'research',                 // verified observations
-    per_page: '50',                            // top 50 species
+    quality_grade: PIPELINE.inaturalist.qualityGrade,                // verified observations
+    per_page: String(PIPELINE.inaturalist.maxSpecies),                           // top 50 species
     locale: 'en',
   });
 
@@ -52,7 +53,7 @@ export async function getLocalSpecies(
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000); // 8s timeout
+    const timeout = setTimeout(() => controller.abort(), PIPELINE.inaturalist.timeoutMs);
 
     const res = await fetch(url, {
       signal: controller.signal,
@@ -92,7 +93,7 @@ export function formatSpeciesContext(species: LocalSpecies[]): string {
   if (species.length === 0) return '';
 
   const lines = species
-    .slice(0, 30) // keep it concise for the prompt
+    .slice(0, PIPELINE.inaturalist.promptSpecies) // keep it concise for the prompt
     .map((s) => `- ${s.name} (${s.scientificName}) — ${s.count} observations`);
 
   return [

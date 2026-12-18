@@ -1,4 +1,5 @@
 import { reportUpstreamFailure } from './report';
+import { PIPELINE } from './pipeline-config';
 
 export interface LocationInfo {
   city: string | null;
@@ -33,7 +34,7 @@ export async function reverseGeocode(
         'User-Agent': 'BioJalisco-SpeciesID/1.1 (biojalisco.cushlabs.ai)',
         'Accept-Language': 'en,es',
       },
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(PIPELINE.nominatim.timeoutMs),
     });
 
     if (!response.ok) {
@@ -92,7 +93,7 @@ export async function forwardGeocode(
         'User-Agent': 'BioJalisco-SpeciesID/1.1 (biojalisco.cushlabs.ai)',
         'Accept-Language': 'en,es',
       },
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(PIPELINE.nominatim.timeoutMs),
     });
 
     if (!response.ok) return [];

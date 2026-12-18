@@ -1,8 +1,19 @@
 import OpenAI from 'openai';
 import type { IdentifyResponse } from './types';
+import { PIPELINE } from './pipeline-config';
 
 function getOpenAI() {
   return new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+}
+
+/**
+ * Confirms the API key works and the configured model is available to it.
+ * Reads model metadata only: no image is sent and no tokens are spent.
+ * Used by the admin status route.
+ */
+export async function checkVisionModel(): Promise<string> {
+  const model = await getOpenAI().models.retrieve(PIPELINE.vision.model);
+  return model.id;
 }
 
 const SYSTEM_PROMPT = `You are a world-class field biologist and taxonomist working for BioJalisco,
@@ -123,7 +134,7 @@ export async function identifySpecies(
   }
 
   const response = await getOpenAI().chat.completions.create({
-    model: 'gpt-4o',
+    model: PIPELINE.vision.model,
     messages: [
       { role: 'system', content: SYSTEM_PROMPT },
       {
@@ -134,14 +145,14 @@ export async function identifySpecies(
             type: 'image_url',
             image_url: {
               url: `data:image/jpeg;base64,${base64Image}`,
-              detail: 'high',
+              detail: PIPELINE.vision.detail,
             },
           },
         ],
       },
     ],
-    max_tokens: 1500,
-    temperature: 0.3,
+    max_tokens: PIPELINE.vision.maxTokens,
+    temperature: PIPELINE.vision.temperature,
   });
 
   let resultText = response.choices[0].message.content?.trim() || '';

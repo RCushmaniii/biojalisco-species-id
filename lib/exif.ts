@@ -1,4 +1,5 @@
 import exifr from "exifr";
+import { PIPELINE } from './pipeline-config';
 
 export interface ExifMetadata {
   latitude: number | null;
@@ -60,7 +61,7 @@ export async function extractExif(file: File): Promise<ExifMetadata> {
  * high-detail mode works from a downscaled copy anyway. Sending more pixels
  * than this buys nothing and costs the upload.
  */
-export const MAX_UPLOAD_DIMENSION = 1920;
+export const MAX_UPLOAD_DIMENSION = PIPELINE.upload.maxDimensionPx;
 
 /**
  * Largest data URL, in characters, that may be posted to /api/identify.
@@ -72,11 +73,11 @@ export const MAX_UPLOAD_DIMENSION = 1920;
  * native resolution and a modern phone photo could exceed 4.5 MB, which
  * surfaced to the user as an unexplained failure.
  */
-export const MAX_UPLOAD_CHARS = 4_000_000;
+export const MAX_UPLOAD_CHARS = PIPELINE.upload.maxChars;
 
 // Tried in order until the result fits. 0.85 fits for essentially every
 // 1920px photo; the lower steps exist for pathological, noise-heavy images.
-const JPEG_QUALITY_STEPS = [0.85, 0.72, 0.6];
+const JPEG_QUALITY_STEPS = PIPELINE.upload.jpegQualitySteps;
 
 /**
  * Draw any image source to a canvas no larger than MAX_UPLOAD_DIMENSION on
