@@ -262,12 +262,12 @@ export const WORKFLOW: WorkflowStage[] = [
         where: "server",
         service: "rateLimit",
         what: {
-          en: `Each member may run ${identify.rateLimitMax} identifications every ${identifyWindow} minutes. The count is kept in the app's own Neon Postgres database as a sliding window, so it holds across server instances. The member's id is stored only as a one-way hash, and each counter is deleted after its window has passed.`,
-          es: `Cada miembro puede hacer ${identify.rateLimitMax} identificaciones cada ${identifyWindow} minutos. El conteo se guarda en la base de datos Neon Postgres de la propia aplicación como ventana deslizante, así que se respeta entre instancias del servidor. El id del miembro se guarda solo como un hash irreversible, y cada contador se elimina cuando termina su ventana.`,
+          en: `Each member may run ${identify.rateLimitMax} identifications every ${identifyWindow} minutes. The count is kept in the app's own Neon Postgres database as a sliding window, so it holds across server instances. The member's id is stored only as a keyed one-way hash. A counter is removed once its window has passed, the next time any request is counted.`,
+          es: `Cada miembro puede hacer ${identify.rateLimitMax} identificaciones cada ${identifyWindow} minutos. El conteo se guarda en la base de datos Neon Postgres de la propia aplicación como ventana deslizante, así que se respeta entre instancias del servidor. El id del miembro se guarda solo como un hash irreversible con clave. Cada contador se elimina una vez que termina su ventana, la siguiente vez que se cuenta una solicitud.`,
         },
         sends: {
-          en: "A one-way hash of the member's user id",
-          es: "Un hash irreversible del id de usuario del miembro",
+          en: "A keyed one-way hash of the member's user id",
+          es: "Un hash irreversible con clave del id de usuario del miembro",
         },
         onFail: {
           en: `Over the limit: 429 with the time to wait. If the database does not answer within ${storeTimeoutSeconds} seconds, counting falls back to memory on that one instance, and the fallback is logged as an error and reported to Sentry.`,
@@ -752,8 +752,8 @@ export const WORKFLOW: WorkflowStage[] = [
         },
         where: "server",
         what: {
-          en: "Photos live in private storage, so the browser gets them through /api/image. The proxy fetches only from this app's private Blob store and passes on only ordinary image formats.",
-          es: "Las fotos están en almacenamiento privado, así que el navegador las obtiene mediante /api/image. El proxy solo consulta el almacén privado de Blob de esta aplicación y solo deja pasar formatos de imagen comunes.",
+          en: "Photos live in private storage, so the browser gets them through /api/image. The proxy fetches only from this app's private Blob store and passes on only ordinary image formats. Requests are counted per IP address in the same Neon table as the identification limit, with the address stored only as a keyed one-way hash.",
+          es: "Las fotos están en almacenamiento privado, así que el navegador las obtiene mediante /api/image. El proxy solo consulta el almacén privado de Blob de esta aplicación y solo deja pasar formatos de imagen comunes. Las solicitudes se cuentan por dirección IP en la misma tabla de Neon que el límite de identificaciones, y la dirección se guarda solo como un hash irreversible con clave.",
         },
         limits: [
           {

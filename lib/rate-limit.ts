@@ -15,7 +15,7 @@
  * reading that history.
  */
 
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "./db";
 import { PIPELINE } from "./pipeline-config";
@@ -35,14 +35,22 @@ const hasDatabase = () => Boolean(process.env.DATABASE_URL);
  * What is stored in place of the caller's key. Callers pass keys such as
  * "identify:<member id>" and "image:<ip address>". The readable part before
  * the colon is kept, so the table can be read by a person; the identifying
- * part is replaced by a one-way hash, so the database never holds a member id
- * or an IP address for this purpose. The window length is part of the hash
- * because the same key with a different window is a different counter.
+ * part is replaced by a keyed one-way hash, so the database never holds a
+ * member id or an IP address for this purpose. The window length is part of
+ * the hash because the same key with a different window is a different
+ * counter.
+ *
+ * Keyed (an HMAC), not a bare SHA-256: there are only 2^32 IPv4 addresses, so
+ * anyone holding a copy of the table could hash them all and match the rows
+ * in seconds. The key is the connection string, which the server already
+ * holds and which is never written to the table. Changing the database
+ * password therefore restarts every counter, which costs one window at most.
+ * Found by the independent audit of 2026-12-18.
  */
 function storedKey(key: string, windowMs: number): string {
   const colon = key.indexOf(":");
   const scope = colon > 0 ? key.slice(0, colon) : "key";
-  const digest = createHash("sha256")
+  const digest = createHmac("sha256", process.env.DATABASE_URL ?? "")
     .update(`${windowMs}|${key}`)
     .digest("hex")
     .slice(0, 40);
@@ -222,6 +230,11 @@ function warnUnconfiguredOnce() {
 
 interface RateLimitEntry {
   timestamps: number[];
+  // Each entry is trimmed against its own window. Trimming every entry
+  // against the window of whichever caller triggered the cleanup let a
+  // 60-second image request erase identification hits older than a minute,
+  // which cut the 15-minute limit to roughly five.
+  windowMs: number;
 }
 
 const store = new Map<string, RateLimitEntry>();
@@ -229,12 +242,12 @@ const store = new Map<string, RateLimitEntry>();
 const CLEANUP_INTERVAL = 5 * 60 * 1000;
 let lastCleanup = Date.now();
 
-function cleanup(windowMs: number) {
+function cleanup() {
   const now = Date.now();
   if (now - lastCleanup < CLEANUP_INTERVAL) return;
   lastCleanup = now;
-  const cutoff = now - windowMs;
   for (const [key, entry] of store) {
+    const cutoff = now - entry.windowMs;
     entry.timestamps = entry.timestamps.filter((t) => t > cutoff);
     if (entry.timestamps.length === 0) store.delete(key);
   }
@@ -245,16 +258,17 @@ function checkRateLimitInMemory(
   maxRequests: number,
   windowMs: number,
 ): RateLimitResult {
-  cleanup(windowMs);
+  cleanup();
 
   const now = Date.now();
   const cutoff = now - windowMs;
   let entry = store.get(key);
 
   if (!entry) {
-    entry = { timestamps: [] };
+    entry = { timestamps: [], windowMs };
     store.set(key, entry);
   }
+  entry.windowMs = windowMs;
 
   entry.timestamps = entry.timestamps.filter((t) => t > cutoff);
 
@@ -288,7 +302,25 @@ function failureReason(error: unknown): string {
       : error instanceof Error
         ? error.message
         : String(error);
-  return message.split("\n")[0].slice(0, 200);
+  return scrubFailureMessage(message);
+}
+
+/**
+ * Makes a failure message safe to log and to send to Sentry.
+ *
+ * The Neon driver rejects a malformed DATABASE_URL (saved with quotes around
+ * it, say) with a message that ends "Connection string: <the whole value>",
+ * password included. That message has no `cause`, so it used to reach the log
+ * on every request and Sentry once. Anything after those words is dropped,
+ * and so is anything shaped like an address. Found by the independent audit
+ * of 2026-12-18. Exported for the limiter check.
+ */
+export function scrubFailureMessage(message: string): string {
+  return message
+    .split("\n")[0]
+    .replace(/connection string:.*$/i, "connection string: [removed]")
+    .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, "[address removed]")
+    .slice(0, 200);
 }
 
 /**

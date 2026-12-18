@@ -64,8 +64,9 @@ export default function PrivacyPage() {
           <p>
             To limit abuse, we count requests in our own database: identifications are counted against
             your user ID over a 15-minute window, and image requests against your IP address over a
-            60-second window. The user ID or IP address is stored only as a one-way hash, and each
-            counter is deleted after its window has passed.
+            60-second window. The user ID or IP address is stored only as a keyed one-way hash, and
+            the key is not kept in the database. A counter is removed once its window has passed,
+            the next time any request is counted.
           </p>
           <p>
             When something fails, an error report is sent to Sentry so we can fix it. Reports
@@ -150,7 +151,7 @@ export default function PrivacyPage() {
                 <td>
                   <a href="https://neon.com/privacy-policy" target="_blank" rel="noopener noreferrer" className="gbif-link">Neon</a>
                 </td>
-                <td>Observation records; a one-way hash of your user ID or IP address, as short-lived request counters</td>
+                <td>Observation records; a keyed one-way hash of your user ID or IP address, as short-lived request counters</td>
                 <td>Database and rate limiting</td>
               </tr>
               <tr>
@@ -181,8 +182,10 @@ export default function PrivacyPage() {
             Your observation data is retained for as long as your account is active. You can delete
             individual observations at any time through the Platform, including ones that have been
             published. When an observation is deleted, the associated image is also removed from
-            storage. Rate-limit counters are deleted after their window has passed, at most 30 minutes
-            after the request, the next time a request is counted.
+            storage. A rate-limit counter expires 30 minutes after an identification request or 2
+            minutes after an image request, and is deleted the next time the Platform counts any
+            request after that. There is no scheduled clean-up, so if the Platform receives no
+            requests, the last counters remain until the next request arrives.
           </p>
 
           <h2>6. Your Rights</h2>
