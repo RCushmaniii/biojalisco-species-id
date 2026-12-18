@@ -62,9 +62,10 @@ export default function PrivacyPage() {
             by our hosting provider (Vercel) for security and performance monitoring.
           </p>
           <p>
-            To limit abuse, we count requests in Upstash Redis: identifications are counted against
+            To limit abuse, we count requests in our own database: identifications are counted against
             your user ID over a 15-minute window, and image requests against your IP address over a
-            60-second window. The counters expire on their own.
+            60-second window. The user ID or IP address is stored only as a one-way hash, and each
+            counter is deleted after its window has passed.
           </p>
           <p>
             When something fails, an error report is sent to Sentry so we can fix it. Reports
@@ -149,15 +150,8 @@ export default function PrivacyPage() {
                 <td>
                   <a href="https://neon.com/privacy-policy" target="_blank" rel="noopener noreferrer" className="gbif-link">Neon</a>
                 </td>
-                <td>Observation records</td>
-                <td>Database</td>
-              </tr>
-              <tr>
-                <td>
-                  <a href="https://upstash.com/trust/privacy.pdf" target="_blank" rel="noopener noreferrer" className="gbif-link">Upstash</a>
-                </td>
-                <td>User ID or IP address, as short-lived request counters</td>
-                <td>Rate limiting</td>
+                <td>Observation records; a one-way hash of your user ID or IP address, as short-lived request counters</td>
+                <td>Database and rate limiting</td>
               </tr>
               <tr>
                 <td>
@@ -187,7 +181,8 @@ export default function PrivacyPage() {
             Your observation data is retained for as long as your account is active. You can delete
             individual observations at any time through the Platform, including ones that have been
             published. When an observation is deleted, the associated image is also removed from
-            storage. Rate-limit counters expire within minutes.
+            storage. Rate-limit counters are deleted after their window has passed, at most 30 minutes
+            after the request, the next time a request is counted.
           </p>
 
           <h2>6. Your Rights</h2>

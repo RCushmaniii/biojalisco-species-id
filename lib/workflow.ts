@@ -25,7 +25,7 @@ export type Where = "browser" | "server" | "external" | "storage" | "people";
 /** A service the status route can probe. See app/api/admin/status/route.ts. */
 export type ServiceId =
   | "clerk"
-  | "upstash"
+  | "rateLimit"
   | "inaturalist"
   | "nominatim"
   | "openMeteo"
@@ -126,9 +126,11 @@ const {
   enciclovida,
   storage,
   imageProxy,
+  rateLimit,
 } = PIPELINE;
 
 const identifyWindow = minutes(identify.rateLimitWindowMs);
+const storeTimeoutSeconds = rateLimit.storeTimeoutMs / 1000;
 const proxyWindowSeconds = imageProxy.rateLimitWindowMs / 1000;
 
 // ── The workflow ──────────────────────────────────────────────────────
@@ -258,18 +260,18 @@ export const WORKFLOW: WorkflowStage[] = [
         title: { en: "Rate limit", es: "Límite de solicitudes" },
         meta: same(`${identify.rateLimitMax} / ${identifyWindow} min`),
         where: "server",
-        service: "upstash",
+        service: "rateLimit",
         what: {
-          en: `Each member may run ${identify.rateLimitMax} identifications every ${identifyWindow} minutes. The count is kept in Upstash Redis as a sliding window, so it holds across server instances.`,
-          es: `Cada miembro puede hacer ${identify.rateLimitMax} identificaciones cada ${identifyWindow} minutos. El conteo se guarda en Upstash Redis como ventana deslizante, así que se respeta entre instancias del servidor.`,
+          en: `Each member may run ${identify.rateLimitMax} identifications every ${identifyWindow} minutes. The count is kept in the app's own Neon Postgres database as a sliding window, so it holds across server instances. The member's id is stored only as a one-way hash, and each counter is deleted after its window has passed.`,
+          es: `Cada miembro puede hacer ${identify.rateLimitMax} identificaciones cada ${identifyWindow} minutos. El conteo se guarda en la base de datos Neon Postgres de la propia aplicación como ventana deslizante, así que se respeta entre instancias del servidor. El id del miembro se guarda solo como un hash irreversible, y cada contador se elimina cuando termina su ventana.`,
         },
         sends: {
-          en: "The member's user id",
-          es: "El id de usuario del miembro",
+          en: "A one-way hash of the member's user id",
+          es: "Un hash irreversible del id de usuario del miembro",
         },
         onFail: {
-          en: "Over the limit: 429 with the time to wait. If Upstash cannot be reached, counting falls back to memory on that one instance and the fallback is logged as an error.",
-          es: "Si se rebasa el límite: 429 con el tiempo de espera. Si Upstash no responde, el conteo pasa a la memoria de esa instancia y el cambio se registra como error.",
+          en: `Over the limit: 429 with the time to wait. If the database does not answer within ${storeTimeoutSeconds} seconds, counting falls back to memory on that one instance, and the fallback is logged as an error and reported to Sentry.`,
+          es: `Si se rebasa el límite: 429 con el tiempo de espera. Si la base de datos no responde en ${storeTimeoutSeconds} segundos, el conteo pasa a la memoria de esa instancia, y el cambio se registra como error y se reporta a Sentry.`,
         },
         code: ["lib/rate-limit.ts", "app/api/identify/route.ts"],
       },
@@ -790,7 +792,7 @@ export const WHERE_LABEL: Record<Where, Text> = {
 
 export const SERVICE_LABEL: Record<ServiceId, string> = {
   clerk: "Clerk",
-  upstash: "Upstash Redis",
+  rateLimit: "Neon Postgres (counters)",
   inaturalist: "iNaturalist",
   nominatim: "Nominatim",
   openMeteo: "Open-Meteo",

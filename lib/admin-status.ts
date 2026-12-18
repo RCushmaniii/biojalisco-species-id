@@ -73,9 +73,9 @@ const PROBES: Record<ServiceId, Probe> = {
     };
   },
 
-  upstash: async () => {
-    const store = await checkRateLimitStore();
-    if (store === "memory") {
+  rateLimit: async () => {
+    const answer = await checkRateLimitStore();
+    if (answer.store === "memory") {
       // Not "unconfigured" in the harmless sense: limits are not being
       // enforced across instances. Shown as down so it is not missed.
       return {
@@ -86,19 +86,15 @@ const PROBES: Record<ServiceId, Probe> = {
         },
       };
     }
-    if (store === "throttled") {
-      // Upstash answered, and refused: the database is over its quota or
-      // suspended. Same consequence as not configured. The cure is in the
-      // Upstash console, not in this code.
-      return {
-        state: "down",
-        detail: {
-          en: "Refused by Upstash (quota or suspension): limits are per instance",
-          es: "Rechazado por Upstash (cuota o suspensión): los límites son por instancia",
-        },
-      };
-    }
-    return { state: "ok", detail: same("PING") };
+    // A real read of the counter table, so a missing table or an unreachable
+    // database shows here as down instead of passing quietly.
+    return {
+      state: "ok",
+      detail: {
+        en: `Neon · ${answer.counters} active counters`,
+        es: `Neon · ${answer.counters} contadores activos`,
+      },
+    };
   },
 
   inaturalist: async () => {
