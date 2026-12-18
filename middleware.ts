@@ -1,5 +1,15 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
-import { NextResponse } from "next/server";
+import {
+  NextResponse,
+  type NextFetchEvent,
+  type NextRequest,
+} from "next/server";
+import {
+  LOCKED_DOWN_CSP,
+  NONCE_HEADER,
+  buildCsp,
+  createNonce,
+} from "@/lib/csp";
 
 // NOTE: /api/image is intentionally NOT protected. The public observations
 // gallery (anonymous visitors) renders images through it. Clerk's
@@ -36,13 +46,59 @@ const isProtectedRoute = createRouteMatcher([
 // auth().userId here and return a JSON 401 for /api/* paths explicitly.
 const hasClerkKey = !!process.env.CLERK_SECRET_KEY;
 
+/**
+ * Continues the request with a fresh nonce and the Content-Security-Policy
+ * built around it. The policy goes on the response for the browser, and on
+ * the request so the renderer can find the nonce: Next stamps it on its own
+ * scripts, and app/layout.tsx reads `x-nonce` for the one inline script the
+ * app writes. See lib/csp.ts for why.
+ *
+ * This is the only place the policy is set. next.config.ts sets the other
+ * security headers but must not set a second Content-Security-Policy: two
+ * policies are both enforced, and one without the nonce would block every
+ * inline script Next emits.
+ */
+function continueWithCsp(request: NextRequest): NextResponse {
+  const nonce = createNonce();
+  const policy = buildCsp(nonce);
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set(NONCE_HEADER, nonce);
+  requestHeaders.set("Content-Security-Policy", policy);
+
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set("Content-Security-Policy", policy);
+  return response;
+}
+
+const withClerk = clerkMiddleware(async (auth, request) => {
+  if (isProtectedRoute(request)) {
+    await auth.protect();
+  }
+  return continueWithCsp(request);
+});
+
+/**
+ * auth.protect() answers a signed-out request itself (redirect or 404) and
+ * never reaches continueWithCsp, so that answer would go out with no policy
+ * at all. It gets the locked-down one instead. Adding a header is all this
+ * wrapper does: the status codes described above are Clerk's, untouched.
+ */
+async function protectedWithCsp(request: NextRequest, event: NextFetchEvent) {
+  const response = await withClerk(request, event);
+  if (response && !response.headers.has("Content-Security-Policy")) {
+    try {
+      response.headers.set("Content-Security-Policy", LOCKED_DOWN_CSP);
+    } catch {
+      // Some Response objects have immutable headers. Leave those as they are.
+    }
+  }
+  return response;
+}
+
 export default hasClerkKey
-  ? clerkMiddleware(async (auth, request) => {
-      if (isProtectedRoute(request)) {
-        await auth.protect();
-      }
-    })
-  : () => NextResponse.next();
+  ? protectedWithCsp
+  : (request: NextRequest) => continueWithCsp(request);
 
 export const config = {
   matcher: [

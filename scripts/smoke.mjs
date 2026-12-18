@@ -182,14 +182,69 @@ async function waitUntilReady(base, child, timeoutMs) {
 function request(url, headers = {}) {
   return new Promise((resolve, reject) => {
     const req = httpGet(url, { headers, timeout: 30_000 }, (res) => {
-      res.resume();
+      const chunks = [];
+      res.on("data", (chunk) => chunks.push(chunk));
       res.on("end", () =>
-        resolve({ status: res.statusCode, headers: res.headers }),
+        resolve({
+          status: res.statusCode,
+          headers: res.headers,
+          body: Buffer.concat(chunks).toString("utf8"),
+        }),
       );
     });
     req.on("timeout", () => req.destroy(new Error("timed out after 30 s")));
     req.on("error", reject);
   });
+}
+
+/**
+ * What is wrong with a page's script policy, if anything.
+ *
+ * The policy allows inline script by per-request nonce only. Three ways that
+ * can quietly rot, each of which this catches:
+ *   - 'unsafe-inline' or 'unsafe-eval' creeping back into script-src
+ *   - a second Content-Security-Policy header (both would be enforced, and the
+ *     one without the nonce would stop the page hydrating)
+ *   - an inline script in the HTML without the nonce: a page that was
+ *     prerendered, or a new inline script nobody stamped. It would be blocked
+ *     in the browser and the page would be dead, with a 200 status.
+ */
+function scriptPolicyProblems(res) {
+  const header = res.headers["content-security-policy"];
+  if (!header) return ["no Content-Security-Policy header"];
+  if (Array.isArray(header) || header.includes(", default-src")) {
+    return ["more than one Content-Security-Policy is being sent"];
+  }
+
+  const scriptSrc =
+    header.split(";").find((d) => d.trim().startsWith("script-src")) || "";
+  const nonce = /'nonce-([^']+)'/.exec(scriptSrc)?.[1];
+  const problems = [];
+  if (!nonce) problems.push("script-src has no nonce");
+  if (scriptSrc.includes("'unsafe-inline'"))
+    problems.push("script-src allows 'unsafe-inline'");
+  if (scriptSrc.includes("'unsafe-eval'"))
+    problems.push("script-src allows 'unsafe-eval'");
+
+  if (nonce) {
+    const inline = [...res.body.matchAll(/<script\b([^>]*)>/g)]
+      .map((m) => m[1])
+      .filter((attrs) => !/\bsrc=/.test(attrs))
+      // JSON-LD is data, not script: the browser never executes it.
+      .filter((attrs) => !attrs.includes("application/ld+json"));
+    const unstamped = inline.filter(
+      (attrs) => !attrs.includes(`nonce="${nonce}"`),
+    );
+    if (inline.length === 0)
+      problems.push(
+        "page has no inline scripts at all, which is not a Next page",
+      );
+    if (unstamped.length)
+      problems.push(
+        `${unstamped.length} of ${inline.length} inline scripts lack the nonce`,
+      );
+  }
+  return problems;
 }
 
 async function main() {
@@ -230,6 +285,10 @@ async function main() {
           problems.push(
             `location "${res.headers.location}", expected ${check.location}`,
           );
+        }
+        // Every page that renders must carry the nonce policy (lib/csp.ts).
+        if (check.status === 200 && check.type === "text/html") {
+          problems.push(...scriptPolicyProblems(res));
         }
       } catch (error) {
         problems.push(
