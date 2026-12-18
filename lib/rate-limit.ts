@@ -10,6 +10,7 @@
 
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
+import { reportUpstreamFailure } from "./report";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -27,20 +28,48 @@ function getRedis(): Redis | null {
   const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
   const token =
     process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-  redis = url && token ? new Redis({ url, token }) : null;
+  // Auto-pipelining is off on purpose. It is on by default, sends every command
+  // to Upstash's /pipeline endpoint, and expects a list back. When Upstash
+  // refuses the request it answers 200 with {"error": "..."} instead, and the
+  // client dies on that with "c.map is not a function", so the real reason
+  // never reaches the log. Found 2026-12-18: Upstash had rate-limited this
+  // database and production logged only the TypeError. With it off, the same
+  // refusal surfaces as an UpstashError carrying Upstash's own words. The
+  // limiter sends one command per check, so there is nothing to batch.
+  redis =
+    url && token
+      ? new Redis({ url, token, enableAutoPipelining: false })
+      : null;
   return redis;
+}
+
+/** Upstash's own refusal of the database: over quota, or suspended. */
+function isThrottledByUpstash(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /rate-limited|limit exceeded|max (daily|monthly)/i.test(error.message)
+  );
 }
 
 /**
  * Says which store the limiter is really using. "memory" means Upstash is not
- * configured and limits are per instance only. Throws if Upstash is configured
- * but does not answer. Used by the admin status route.
+ * configured and limits are per instance only. "throttled" means Upstash is
+ * configured but is refusing this database (quota or suspension), so limits
+ * are per instance as well. Throws if Upstash does not answer at all. Used by
+ * the admin status route.
  */
-export async function checkRateLimitStore(): Promise<"upstash" | "memory"> {
+export async function checkRateLimitStore(): Promise<
+  "upstash" | "memory" | "throttled"
+> {
   const client = getRedis();
   if (!client) return "memory";
-  await client.ping();
-  return "upstash";
+  try {
+    await client.ping();
+    return "upstash";
+  } catch (error) {
+    if (isThrottledByUpstash(error)) return "throttled";
+    throw error;
+  }
 }
 
 // One Ratelimit instance per (max, window) config — Upstash configures the
@@ -76,6 +105,9 @@ function getLimiter(maxRequests: number, windowMs: number): Ratelimit | null {
 // blocking all traffic on a transient Upstash blip would be worse still. What
 // is NOT acceptable is arriving here quietly — see the logging at both call
 // sites below.
+
+/** Report a failing Upstash to Sentry once per instance. */
+let reportedFallback = false;
 
 /** Warn once per instance rather than on every request. */
 let warnedUnconfigured = false;
@@ -180,11 +212,25 @@ export async function checkRateLimit(
       // rotated token, degraded the limiter to near-nothing with no log line
       // anywhere — indistinguishable from working correctly from the outside.
       // Loud on the way down is the whole point.
+      //
+      // For a non-2xx answer the Upstash client appends ", command was: [...]"
+      // to its message, and that command holds the limiter key: a member's id
+      // or a visitor's IP address. Cut it off before it reaches a log or Sentry.
+      const reason = (err instanceof Error ? err.message : String(err))
+        .split(", command was:")[0]
+        .slice(0, 200);
       console.error(
         "[rate-limit] Upstash unreachable — falling back to per-instance " +
           "in-memory limiting, which does NOT hold across instances:",
-        err instanceof Error ? err.message : String(err),
+        reason,
       );
+      // The log line above was not enough on its own: this ran in production
+      // for an unknown time before anyone looked. Once per instance, so an
+      // outage is one Sentry issue and not one per request.
+      if (!reportedFallback) {
+        reportedFallback = true;
+        reportUpstreamFailure("upstash", { error: new Error(reason) });
+      }
       return checkRateLimitInMemory(key, maxRequests, windowMs);
     }
   }
