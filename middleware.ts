@@ -23,6 +23,11 @@ const isProtectedRoute = createRouteMatcher([
 // protected API routes get a 307 to /sign-in (an HTML page) instead of a 404.
 // Verified locally on 2026-10-09 with Next 16.3.8 + @clerk/nextjs 7.9.11.
 // Re-test before renaming.
+//
+// 2026-12-18, Next 16.5.3 + @clerk/nextjs 7.15.2: middleware.ts still builds
+// (deprecation warning only) and signed-out fetch() calls to the protected API
+// routes still get a 404. The proxy.ts behaviour was NOT re-tested on these
+// versions, so the warning above still stands.
 const hasClerkKey = !!process.env.CLERK_SECRET_KEY;
 
 export default hasClerkKey
