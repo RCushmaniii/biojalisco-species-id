@@ -6,7 +6,8 @@ export type UpstreamService =
   | "open-meteo"
   | "openai"
   | "gbif"
-  | "enciclovida";
+  | "enciclovida"
+  | "upstash";
 
 /**
  * Record that an external service failed, without failing the request.

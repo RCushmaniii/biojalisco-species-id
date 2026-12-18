@@ -7,12 +7,7 @@ import { getElevation } from "./elevation";
 import { checkVisionModel } from "./openai";
 import { enrichFromGBIF } from "./gbif";
 import { enrichFromEncicloVida } from "./enciclovida";
-import type {
-  ProbeResult,
-  ServiceId,
-  StatusResponse,
-  Text,
-} from "./workflow";
+import type { ProbeResult, ServiceId, StatusResponse, Text } from "./workflow";
 
 /**
  * Live checks of every service the pipeline depends on, for the admin workflow
@@ -88,6 +83,18 @@ const PROBES: Record<ServiceId, Probe> = {
         detail: {
           en: "Not configured: limits are per instance",
           es: "Sin configurar: los límites son por instancia",
+        },
+      };
+    }
+    if (store === "throttled") {
+      // Upstash answered, and refused: the database is over its quota or
+      // suspended. Same consequence as not configured. The cure is in the
+      // Upstash console, not in this code.
+      return {
+        state: "down",
+        detail: {
+          en: "Refused by Upstash (quota or suspension): limits are per instance",
+          es: "Rechazado por Upstash (cuota o suspensión): los límites son por instancia",
         },
       };
     }
