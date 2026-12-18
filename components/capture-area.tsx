@@ -3,7 +3,7 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { useLanguage } from '@/hooks/use-language';
 import { ViewfinderIcon, CameraIcon, UploadIcon, SearchIcon, MapPinIcon, CrosshairIcon } from './icons';
-import { extractExif, stripExif, type ExifMetadata } from '@/lib/exif';
+import { extractExif, stripExif, encodeForUpload, MAX_UPLOAD_CHARS, type ExifMetadata } from '@/lib/exif';
 import type { GpsSource } from '@/lib/types';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
@@ -67,11 +67,9 @@ export function CaptureArea({ onIdentify, isLoading }: CaptureAreaProps) {
     // If camera is active, snap a photo
     if (cameraActive && videoRef.current && streamRef.current) {
       const video = videoRef.current;
-      const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      canvas.getContext('2d')!.drawImage(video, 0, 0);
-      const data = canvas.toDataURL('image/jpeg', 0.85);
+      // Same size cap as uploaded files, so a 4K webcam frame cannot exceed
+      // the platform's request-body limit.
+      const data = encodeForUpload(video, video.videoWidth, video.videoHeight);
       setImageData(data);
       setExifData(null);
       setFileError(null);
@@ -222,8 +220,19 @@ export function CaptureArea({ onIdentify, isLoading }: CaptureAreaProps) {
           const cleanData = await stripExif(rawData);
           setImageData(cleanData);
         } catch {
-          // Fallback: use raw data if stripping fails
-          setImageData(rawData);
+          // The browser could not decode the image (typically HEIC outside
+          // Safari). The untouched file is only usable if it already fits the
+          // platform's request-body limit; otherwise the upload would fail
+          // with an unexplained 413, so say so here instead.
+          if (rawData.length <= MAX_UPLOAD_CHARS) {
+            setImageData(rawData);
+          } else {
+            setFileError(t(
+              'This photo could not be processed in your browser. Try a JPEG or PNG version of it.',
+              'No se pudo procesar esta foto en tu navegador. Intenta con una versión en JPEG o PNG.'
+            ));
+            return;
+          }
         }
         stopCamera();
       };

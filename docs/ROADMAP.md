@@ -42,7 +42,7 @@ Each identification triggers a four-API pipeline that produces 30+ structured da
 
 | Problem | How We Solve It |
 |---------|----------------|
-| AI misidentifies across continents | iNaturalist regional context (50km radius) grounds identification in local reality |
+| AI misidentifies across continents | iNaturalist regional context (15 km radius) grounds identification in local reality |
 | AI halluccinates taxonomy | GBIF backbone taxonomy overwrites AI-generated ranks with authoritative data |
 | AI guesses conservation status | GBIF provides actual IUCN Red List status, not training-data approximations |
 | Global databases miss Mexico-specific protections | EncicloVida provides NOM-059 status and endemic classification that IUCN doesn't track |

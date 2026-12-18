@@ -1,3 +1,5 @@
+import { reportUpstreamFailure } from './report';
+
 export interface LocationInfo {
   city: string | null;
   municipality: string | null;
@@ -34,7 +36,10 @@ export async function reverseGeocode(
       signal: AbortSignal.timeout(5000),
     });
 
-    if (!response.ok) return null;
+    if (!response.ok) {
+      reportUpstreamFailure('nominatim', { status: response.status, path: '/reverse' });
+      return null;
+    }
 
     const data = await response.json();
     if (!data.address) return null;
@@ -54,8 +59,9 @@ export async function reverseGeocode(
     const displayName = parts.length > 0 ? parts.join(', ') : data.display_name || 'Unknown location';
 
     return { city, municipality, region, state, country, countryCode, postcode, displayName };
-  } catch {
-    // Nominatim unavailable or timed out — non-fatal
+  } catch (error) {
+    // Nominatim unavailable or timed out — non-fatal, but worth knowing about
+    reportUpstreamFailure('nominatim', { error, path: '/reverse' });
     return null;
   }
 }

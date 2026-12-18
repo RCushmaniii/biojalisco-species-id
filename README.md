@@ -87,10 +87,10 @@ cp .env.local.example .env.local
 | `DATABASE_URL`                      | No       | Neon Postgres connection string (enables persistence) |
 | `BLOB_READ_WRITE_TOKEN`             | No       | Vercel Blob token (enables image storage)             |
 
-After setting `DATABASE_URL`, push the schema:
+After setting `DATABASE_URL`, apply the migrations in `drizzle/`:
 
 ```powershell
-pnpm db:push
+pnpm db:migrate
 ```
 
 Then start the dev server:
@@ -183,7 +183,7 @@ Vercel Pro is recommended. The full pipeline (iNat context + GPT-4o Vision + GBI
 | Languages              | English + Spanish (bilingual toggle)                                   |
 | Data sources           | 5 APIs (Nominatim, iNaturalist, GPT-4o, GBIF, EncicloVida)             |
 | Verified data          | Taxonomy, IUCN status (GBIF) + NOM-059, endemic status (CONABIO)       |
-| Regional context       | 50km radius species observations (via iNaturalist)                     |
+| Regional context       | 15 km radius species observations (via iNaturalist)                     |
 | Mexico-specific data   | Endemic/native/exotic classification, NOM-059 protection (via CONABIO) |
 
 ## Contact

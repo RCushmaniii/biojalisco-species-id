@@ -8,12 +8,16 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "db:push": "drizzle-kit push",
+    "typecheck": "tsc --noEmit",
+    "smoke": "node scripts/smoke.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.15.2",
     "@neondatabase/serverless": "^0.10.4",
+    "@sentry/nextjs": "^11.28.0",
     "@upstash/ratelimit": "^2.2.4",
     "@upstash/redis": "^1.41.1",
     "@vercel/blob": "^2.9.0",

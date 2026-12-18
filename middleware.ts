@@ -24,10 +24,14 @@ const isProtectedRoute = createRouteMatcher([
 // Verified locally on 2026-10-09 with Next 16.3.8 + @clerk/nextjs 7.9.11.
 // Re-test before renaming.
 //
-// 2026-12-18, Next 16.5.3 + @clerk/nextjs 7.15.2: middleware.ts still builds
-// (deprecation warning only) and signed-out fetch() calls to the protected API
-// routes still get a 404. The proxy.ts behaviour was NOT re-tested on these
-// versions, so the warning above still stands.
+// Re-tested 2026-12-18 on Next 16.5.3 + @clerk/nextjs 7.15.2, both ways:
+//   middleware.ts  signed-out POST /api/identify      -> 404
+//   proxy.ts       signed-out POST /api/identify      -> 307 /sign-in?redirect_url=...
+//   proxy.ts       signed-out GET  /api/review?count  -> 307, even with
+//                  Sec-Fetch-Dest: empty and Accept: application/json
+// So the rename is still blocked. The way out, if Next removes middleware.ts,
+// is to stop relying on auth.protect() to classify the request: check
+// auth().userId here and return a JSON 401 for /api/* paths explicitly.
 const hasClerkKey = !!process.env.CLERK_SECRET_KEY;
 
 export default hasClerkKey

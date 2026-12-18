@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { observations } from '@/lib/db/schema';
 import { eq, and } from 'drizzle-orm';
 import { deleteImage } from '@/lib/blob';
+import { isUuid } from '@/lib/validation';
 
 export async function GET(
   _request: NextRequest,
@@ -11,6 +12,9 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
+    if (!isUuid(id)) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
     const userId = await getAuthUserId();
 
     const rows = await db
@@ -39,6 +43,9 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
+    if (!isUuid(id)) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
     const { userId, isReviewer } = await getAuthUserWithRole();
     const body = await request.json();
 
@@ -80,6 +87,9 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
+    if (!isUuid(id)) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
     const userId = await getAuthUserId();
 
     // Fetch the observation to get the blob URL

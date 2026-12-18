@@ -15,7 +15,23 @@
  * No authentication required.
  */
 
+import { reportUpstreamFailure } from './report';
+
 const EV_BASE = 'https://api.enciclovida.mx';
+
+/**
+ * Encode a search term for EncicloVida's path-based search endpoints.
+ *
+ * Their gateway answers 502 Bad Gateway to any path containing an encoded
+ * space (%20). A plus sign is accepted and treated as a space. Every
+ * scientific name is two words, so with plain encodeURIComponent this
+ * integration returned nothing for every species. Verified 2026-12-18:
+ * /especies/busqueda/basica/Panthera%20onca -> 502,
+ * /especies/busqueda/basica/Panthera+onca   -> 200 with the exact match.
+ */
+export function encodeSearchTerm(term: string): string {
+  return encodeURIComponent(term.trim()).replace(/%20/g, '+');
+}
 
 export interface EncicloVidaEnrichment {
   /** EncicloVida species ID */
@@ -53,10 +69,18 @@ async function evFetch(path: string): Promise<unknown> {
       headers: { 'User-Agent': 'BioJalisco-SpeciesID/1.0 (info@cushlabs.ai)' },
     });
     clearTimeout(timeout);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // 404 is a legitimate "no such record". Anything else means the service
+      // did not answer, which must not be mistaken for "species not found".
+      if (res.status !== 404) {
+        reportUpstreamFailure('enciclovida', { status: res.status, path });
+      }
+      return null;
+    }
     return await res.json();
-  } catch {
+  } catch (error) {
     clearTimeout(timeout);
+    reportUpstreamFailure('enciclovida', { error, path });
     return null;
   }
 }
@@ -69,7 +93,7 @@ export async function enrichFromEncicloVida(
 ): Promise<EncicloVidaEnrichment | null> {
   // Step 1: Search by scientific name
   const searchData = await evFetch(
-    `/especies/busqueda/basica/${encodeURIComponent(scientificName)}`
+    `/especies/busqueda/basica/${encodeSearchTerm(scientificName)}`
   ) as { taxa?: Record<string, unknown>[]; x_total_entries?: number } | null;
 
   if (!searchData?.taxa?.length) {

@@ -26,10 +26,20 @@ jobs:
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
+      # Lint and type errors fail the job. Lint used to be continue-on-error,
+      # which meant a red lint step still produced a green check.
       - name: Lint
         run: pnpm lint
-        continue-on-error: true
+      - name: Type check
+        run: pnpm typecheck
       - name: Build
         run: pnpm build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+      # Starts the production build and requests the public surface. Runs with
+      # no environment configured; see scripts/smoke.mjs for what each check
+      # protects.
+      - name: Smoke test
+        run: pnpm smoke
         env:
           NEXT_TELEMETRY_DISABLED: 1

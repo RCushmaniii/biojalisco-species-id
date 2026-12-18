@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { LanguageProvider } from "@/contexts/language-context";
 import { ThemeProvider } from "@/contexts/theme-context";
+import { hasClerkKey } from "@/lib/clerk-config";
 import { PWARegister } from "@/components/pwa-register";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import "./globals.css";
@@ -75,10 +76,6 @@ export const metadata: Metadata = {
   },
   manifest: "/site.webmanifest",
 };
-
-// Clerk key must be a real key (starts with pk_live_ or pk_test_ followed by actual chars)
-const clerkKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || "";
-const hasClerkKey = clerkKey.length > 20 && !clerkKey.endsWith("...");
 
 export default function RootLayout({
   children,
