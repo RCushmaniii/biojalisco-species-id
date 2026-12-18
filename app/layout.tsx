@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { LanguageProvider } from "@/contexts/language-context";
 import { ThemeProvider } from "@/contexts/theme-context";
+import { headers } from "next/headers";
 import { hasClerkKey } from "@/lib/clerk-config";
+import { NONCE_HEADER } from "@/lib/csp";
 import { PWARegister } from "@/components/pwa-register";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import "./globals.css";
@@ -77,11 +79,17 @@ export const metadata: Metadata = {
   manifest: "/site.webmanifest",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  // The per-request nonce from middleware.ts. Reading a request header here is
+  // also what makes every page render on demand, which a nonce requires: a
+  // prerendered page would carry no nonce and could never hydrate.
+  // See lib/csp.ts.
+  const nonce = (await headers()).get(NONCE_HEADER) ?? undefined;
+
   const app = (
     <ThemeProvider>
       <LanguageProvider>
@@ -98,6 +106,7 @@ export default function RootLayout({
         {/* Set the theme before first paint to avoid a flash of the wrong
             theme on refresh. Mirrors the logic in ThemeProvider. */}
         <script
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem('biojalisco-theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();`,
           }}
@@ -110,7 +119,9 @@ export default function RootLayout({
         />
       </head>
       {/* Clerk 7 (Core 3) requires ClerkProvider inside <body>, not wrapping <html>. */}
-      <body>{hasClerkKey ? <ClerkProvider>{app}</ClerkProvider> : app}</body>
+      <body>
+        {hasClerkKey ? <ClerkProvider nonce={nonce}>{app}</ClerkProvider> : app}
+      </body>
     </html>
   );
 }

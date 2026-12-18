@@ -32,20 +32,9 @@ const securityHeaders = [
     value:
       "camera=(self), microphone=(), geolocation=(self), interest-cohort=()",
   },
-  {
-    key: "Content-Security-Policy",
-    value: [
-      "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://clerk.biojalisco-species-id.vercel.app https://*.clerk.accounts.dev",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "font-src 'self' https://fonts.gstatic.com",
-      "img-src 'self' data: blob: https://*.blob.vercel-storage.com https://*.public.blob.vercel-storage.com https://img.clerk.com",
-      // *.ingest.*.sentry.io is where the browser SDK posts error events.
-      "connect-src 'self' https://*.clerk.accounts.dev https://clerk.biojalisco-species-id.vercel.app https://api.openai.com https://api.gbif.org https://api.inaturalist.org https://api.enciclovida.mx https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io",
-      "frame-src https://*.clerk.accounts.dev",
-      "worker-src 'self' blob:",
-    ].join("; "),
-  },
+  // Content-Security-Policy is NOT set here. It needs a fresh nonce on every
+  // request, so middleware.ts sets it (policy in lib/csp.ts). Adding one here
+  // as well would enforce two policies at once and block every inline script.
 ];
 
 const nextConfig: NextConfig = {

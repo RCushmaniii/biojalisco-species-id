@@ -44,7 +44,8 @@ AI-powered species identification web app for Jalisco biodiversity research. Bui
 - `lib/pipeline-config.ts` -- Every limit, timeout and model setting in the pipeline. The pipeline and the workflow diagram both read it. Add new limits here, not inline
 - `lib/workflow.ts` -- The workflow described as data for the diagram. Change a step's behaviour, change its entry here in the same commit
 - `lib/rate-limit.ts` -- Upstash sliding-window limiter with a logged per-instance in-memory fallback
-- `middleware.ts` -- Clerk route protection. Stays `middleware.ts`, not `proxy.ts`; read the comment in the file before renaming
+- `lib/csp.ts` -- The Content-Security-Policy, built per request around a nonce. The only place the policy is defined
+- `middleware.ts` -- Clerk route protection, and where the Content-Security-Policy is set on every response. Stays `middleware.ts`, not `proxy.ts`; read the comment in the file before renaming
 - `components/` -- React components (onboarding-section, testimonial-carousel, dashboard-stats, contribution-banner, public-nav, site-footer, nav-brand, nav-links, capture-area, result-tabs, gallery-lightbox, observation-list, observation-card, observation-detail, review-queue, theme-toggle, language-toggle, icons, pwa-register, etc.)
 - `components/tab-panels/` -- 6 result panels (overview, taxonomy, ecology, geography, conservation, similar)
 - `lib/openai.ts` -- GPT-4o Vision integration with system prompt (includes image_orientation)
@@ -104,6 +105,7 @@ Every external call is best-effort with its own timeout. If a service is slow or
 - **Approval workflow** -- New observations save as `status: 'pending'`. Public gallery only shows `status: 'approved'`. Roles are set in Clerk `publicMetadata.role`: `'reviewer'` opens the review queue, `'admin'` opens the review queue and the admin area at `/admin` (an admin is always a reviewer; see `lib/auth.ts`). Review queue at `/review` with approve/reject/correct actions. Corrections snapshot original AI data to `originalAiIdentification` JSONB before overwriting. See `docs/APPROVAL-WORKFLOW.md` for full documentation.
 - **Upload validation** -- JPEG/PNG/WebP/HEIC only, 20MB client + server limit, bilingual error feedback.
 - **SiteFooter** -- Data sources (GBIF, iNaturalist, EncicloVida), partners (UdeG, CONABIO), legal links.
+- **Script policy** -- Scripts run only with the per-request nonce; `'unsafe-inline'` and `'unsafe-eval'` are gone from `script-src` (2026-12-18). Three consequences. Every page renders on demand, so never mark a page `force-static`: it would carry no nonce and never hydrate. A new inline `<script>` needs `nonce={nonce}` the way `app/layout.tsx` does it. A new outside host (script, API call, image, frame) must be added in `lib/csp.ts`, and `next.config.ts` must never set a second policy. `pnpm smoke` fails if any of this slips.
 - **Blob storage** -- Private access. Served through `/api/image`, which only proxies `*.private.blob.vercel-storage.com` hosts and raster image types. Do not widen either check; the reason is in the file.
 
 ## Current Focus
@@ -138,13 +140,13 @@ Audited 2026-12-18. Each line below was checked against the code or live product
 
 Copy `.env.local.example` to `.env.local`. Only `OPENAI_API_KEY` is required for basic operation.
 
-| Variable                            | Required | Source                            |
-| ----------------------------------- | -------- | --------------------------------- |
-| `OPENAI_API_KEY`                    | Yes      | OpenAI platform                   |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | No       | Clerk dashboard                   |
-| `CLERK_SECRET_KEY`                  | No       | Clerk dashboard                   |
-| `DATABASE_URL`                      | No       | Neon dashboard                    |
-| `BLOB_READ_WRITE_TOKEN`             | No       | Vercel project settings > Storage |
-| `KV_REST_API_URL` + `KV_REST_API_TOKEN` | No   | Upstash via the Vercel marketplace (rate limiting) |
-| `NEXT_PUBLIC_SENTRY_DSN`            | No       | Sentry project `biojalisco-species-id`, org `cushlabsai`. Sentry stays off without it |
-| `SENTRY_AUTH_TOKEN`                 | No       | Sentry org auth token. Build-time only, uploads source maps |
+| Variable                                | Required | Source                                                                                |
+| --------------------------------------- | -------- | ------------------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`                        | Yes      | OpenAI platform                                                                       |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`     | No       | Clerk dashboard                                                                       |
+| `CLERK_SECRET_KEY`                      | No       | Clerk dashboard                                                                       |
+| `DATABASE_URL`                          | No       | Neon dashboard                                                                        |
+| `BLOB_READ_WRITE_TOKEN`                 | No       | Vercel project settings > Storage                                                     |
+| `KV_REST_API_URL` + `KV_REST_API_TOKEN` | No       | Upstash via the Vercel marketplace (rate limiting)                                    |
+| `NEXT_PUBLIC_SENTRY_DSN`                | No       | Sentry project `biojalisco-species-id`, org `cushlabsai`. Sentry stays off without it |
+| `SENTRY_AUTH_TOKEN`                     | No       | Sentry org auth token. Build-time only, uploads source maps                           |
