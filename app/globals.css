@@ -249,6 +249,8 @@ a { color: inherit; text-decoration: none; }
   padding: 2rem 1rem;
   gap: 0.25rem;
 }
+.sign-in-unavailable { font-size: var(--text-base); color: var(--cream-75); text-align: center; max-width: 420px; line-height: 1.5; margin-top: 0.75rem; }
+.sign-in-page .sign-in-home { flex: 0 0 auto; margin-top: 1.5rem; padding: 0.75rem 2rem; }
 .sign-in-page h1 {
   font-family: 'Playfair Display', serif;
   font-size: var(--text-3xl);
