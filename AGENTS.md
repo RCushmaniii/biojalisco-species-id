@@ -29,7 +29,8 @@ AI-powered species identification web app for Jalisco biodiversity research. Bui
 - `app/(protected)/page.tsx` -- Redirects to /dashboard
 - `app/(protected)/dashboard/page.tsx` -- Dashboard (stats, observation history, contribution banner)
 - `app/(protected)/identify/page.tsx` -- Camera/upload + AI identification
-- `app/(protected)/review/page.tsx` -- Reviewer-only observation approval queue
+- `app/(protected)/review/page.tsx` -- Observation approval queue (reviewers and admins)
+- `app/(protected)/admin/workflow/page.tsx` -- Admin-only workflow diagram: every pipeline stage, its settings, and a live check of each service
 - `app/sign-in/[[...sign-in]]/page.tsx` -- Clerk sign-in page
 - `app/api/identify/route.ts` -- Main identification pipeline (iNat + GPT-4o + GBIF + EncicloVida)
 - `app/api/observations/route.ts` -- Observation list API
@@ -39,6 +40,9 @@ AI-powered species identification web app for Jalisco biodiversity research. Bui
 - `app/api/image/route.ts` -- Public image proxy for private Blob URLs (host allowlist + per-IP rate limit; deliberately not behind Clerk)
 - `app/api/geocode/route.ts` -- Reverse geocoding for observation coordinates (protected)
 - `app/api/health/route.ts` -- Liveness check, returns `{status, timestamp}` only
+- `app/api/admin/status/route.ts` -- Admin-only, rate-limited live checks of every service (probes in `lib/admin-status.ts`)
+- `lib/pipeline-config.ts` -- Every limit, timeout and model setting in the pipeline. The pipeline and the workflow diagram both read it. Add new limits here, not inline
+- `lib/workflow.ts` -- The workflow described as data for the diagram. Change a step's behaviour, change its entry here in the same commit
 - `lib/rate-limit.ts` -- Upstash sliding-window limiter with a logged per-instance in-memory fallback
 - `middleware.ts` -- Clerk route protection. Stays `middleware.ts`, not `proxy.ts`; read the comment in the file before renaming
 - `components/` -- React components (onboarding-section, testimonial-carousel, dashboard-stats, contribution-banner, public-nav, site-footer, nav-brand, nav-links, capture-area, result-tabs, gallery-lightbox, observation-list, observation-card, observation-detail, review-queue, theme-toggle, language-toggle, icons, pwa-register, etc.)
@@ -97,7 +101,7 @@ Every external call is best-effort with its own timeout. If a service is slow or
 - **Two content widths** -- 1200px for home/dashboard/FAQ/gallery, 780px for identify/observation detail.
 - **Navigation** -- Public pages use `PublicNav` component; protected pages use shared layout. Mobile hamburger drawer at < 768px. Logo always links to home.
 - **Gallery layout** -- AI-driven orientation metadata determines grid cell sizing. Featured observations sort first. Click-outside-to-close lightbox.
-- **Approval workflow** -- New observations save as `status: 'pending'`. Public gallery only shows `status: 'approved'`. Reviewer role set via Clerk `publicMetadata.role = 'reviewer'`. Review queue at `/review` with approve/reject/correct actions. Corrections snapshot original AI data to `originalAiIdentification` JSONB before overwriting. See `docs/APPROVAL-WORKFLOW.md` for full documentation.
+- **Approval workflow** -- New observations save as `status: 'pending'`. Public gallery only shows `status: 'approved'`. Roles are set in Clerk `publicMetadata.role`: `'reviewer'` opens the review queue, `'admin'` opens the review queue and the admin area at `/admin` (an admin is always a reviewer; see `lib/auth.ts`). Review queue at `/review` with approve/reject/correct actions. Corrections snapshot original AI data to `originalAiIdentification` JSONB before overwriting. See `docs/APPROVAL-WORKFLOW.md` for full documentation.
 - **Upload validation** -- JPEG/PNG/WebP/HEIC only, 20MB client + server limit, bilingual error feedback.
 - **SiteFooter** -- Data sources (GBIF, iNaturalist, EncicloVida), partners (UdeG, CONABIO), legal links.
 - **Blob storage** -- Private access. Served through `/api/image`, which only proxies `*.private.blob.vercel-storage.com` hosts and raster image types. Do not widen either check; the reason is in the file.
@@ -106,7 +110,7 @@ Every external call is best-effort with its own timeout. If a service is slow or
 
 Phase 1 complete + PWA conversion + approval workflow. Four-API pipeline, Clerk auth, Neon database, Vercel Blob storage, community gallery, theme system, mobile nav, SEO, PWA all deployed. Current priorities:
 
-- Clerk has 2 users, 1 with `role: reviewer` (checked 2026-12-18)
+- Clerk has 2 users: one `reviewer`, one `admin` (the owner account). Checked 2026-12-18
 - Phase 2 planning (species dashboards, geographic heatmaps)
 - Production testing with research team
 
@@ -118,7 +122,8 @@ Audited 2026-12-18. Each line below was checked against the code or live product
 - **`middleware.ts` is a deprecated file name in Next 16 and cannot be renamed yet.** Re-tested 2026-12-18: under `proxy.ts`, signed-out API calls get a 307 to the sign-in page. The measurements and the way out are in the comment in `middleware.ts`.
 - **No Spanish privacy notice.** `app/privacy/page.tsx` is English only. For users in Mexico the operative document is an aviso de privacidad that names the ARCO rights and gives the controller's address (LFPDPPP). Writing it needs the controller's legal address, which is not in this repo.
 - **Approved observations publish exact coordinates.** The public gallery and detail pages show latitude and longitude to four decimals, including for NOM-059 protected species. iNaturalist obscures locations of threatened taxa for this reason. A product decision for Dr. Rosas, not a bug.
-- **Image addresses contain the submitter's Clerk user id.** Photos are stored at `observations/<clerk user id>/<file>`, and that path is part of every public image URL. The id is opaque (no name or email), but it lets anyone group public observations by submitter. Removing it means changing the path in `app/api/identify/route.ts` and moving the existing blobs. The public pages no longer serialize `userId`, `reviewedBy` or `imageBlobPathname` (2026-12-18).
+- **Image addresses contain the submitter's Clerk user id.** Photos are stored at `observations/<clerk user id>-<uuid>.jpg`, and that path is part of every public image URL. The id is opaque (no name or email), but it lets anyone group public observations by submitter. Removing it means changing the path in `app/api/identify/route.ts` and moving the existing blobs. The public pages no longer serialize `userId`, `reviewedBy` or `imageBlobPathname` (2026-12-18).
+- **Spanish copy is written without accents across the app** ("identificacion", "Terminos", "Politica"): about 130 strings, most in `app/faq/page.tsx` and `components/onboarding-section.tsx`. Found 2026-12-18, not yet fixed. New Spanish must be accented es-MX; `lib/workflow.ts` is.
 - **Sentry reports minified stack traces until `SENTRY_AUTH_TOKEN` is set** on Vercel. Errors are still captured.
 - **Local `.env` points at the production database.** `pnpm db:migrate` and `pnpm db:studio` run against live data.
 - Function timeout is `maxDuration = 60` in `app/api/identify/route.ts`. The full pipeline takes about 9 seconds (measured 2026-12-18: context 0.6 s, GPT-4o 6.6 s, enrichment 1.4 s).

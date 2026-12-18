@@ -16,6 +16,7 @@
  */
 
 import { reportUpstreamFailure } from './report';
+import { PIPELINE } from './pipeline-config';
 
 const EV_BASE = 'https://api.enciclovida.mx';
 
@@ -62,7 +63,7 @@ export interface EncicloVidaEnrichment {
 
 async function evFetch(path: string): Promise<unknown> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6000);
+  const timeout = setTimeout(() => controller.abort(), PIPELINE.enciclovida.timeoutMs);
   try {
     const res = await fetch(`${EV_BASE}${path}`, {
       signal: controller.signal,

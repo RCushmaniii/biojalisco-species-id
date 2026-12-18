@@ -10,6 +10,7 @@
  */
 
 import { reportUpstreamFailure } from './report';
+import { PIPELINE } from './pipeline-config';
 
 const GBIF_BASE = 'https://api.gbif.org/v1';
 
@@ -78,7 +79,7 @@ const IUCN_LABELS: Record<string, string> = {
 
 async function gbifFetch(path: string): Promise<unknown> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6000);
+  const timeout = setTimeout(() => controller.abort(), PIPELINE.gbif.timeoutMs);
   try {
     const res = await fetch(`${GBIF_BASE}${path}`, {
       signal: controller.signal,

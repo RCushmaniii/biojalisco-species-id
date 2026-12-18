@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { PIPELINE } from "@/lib/pipeline-config";
 
 export const dynamic = "force-dynamic";
 
 // Generous per-IP limit: the public gallery legitimately loads up to ~100
 // images in a single page view, so the cap bounds abusive floods without
 // breaking normal browsing. Bandwidth-only endpoint (no paid API behind it).
-const RATE_LIMIT_MAX = 300;
-const RATE_LIMIT_WINDOW = 60 * 1000;
+const RATE_LIMIT_MAX = PIPELINE.imageProxy.rateLimitMax;
+const RATE_LIMIT_WINDOW = PIPELINE.imageProxy.rateLimitWindowMs;
 
 function getClientIp(request: NextRequest): string {
   const forwarded = request.headers.get("x-forwarded-for");

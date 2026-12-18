@@ -11,9 +11,11 @@ const isProtectedRoute = createRouteMatcher([
   "/dashboard",
   "/identify",
   "/review",
+  "/admin(.*)",
   "/api/identify",
   "/api/observations(.*)",
   "/api/review(.*)",
+  "/api/admin(.*)",
   "/api/geocode",
 ]);
 

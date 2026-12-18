@@ -1,4 +1,5 @@
 import { put, del } from '@vercel/blob';
+import { PIPELINE } from './pipeline-config';
 
 export async function uploadImage(
   base64Data: string,
@@ -10,12 +11,17 @@ export async function uploadImage(
   // Compress with sharp
   const sharp = (await import('sharp')).default;
   const compressed = await sharp(buffer)
-    .jpeg({ quality: 80 })
-    .resize({ width: 1920, height: 1920, fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: PIPELINE.storage.jpegQuality })
+    .resize({
+      width: PIPELINE.storage.maxDimensionPx,
+      height: PIPELINE.storage.maxDimensionPx,
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
     .toBuffer();
 
   const blob = await put(`observations/${filename}.jpg`, compressed, {
-    access: 'private',
+    access: PIPELINE.storage.access,
     contentType: 'image/jpeg',
   });
 

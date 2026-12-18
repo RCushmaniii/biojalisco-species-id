@@ -1,4 +1,5 @@
 import { reportUpstreamFailure } from './report';
+import { PIPELINE } from './pipeline-config';
 
 /**
  * Fetch elevation (meters above sea level) for GPS coordinates.
@@ -12,7 +13,7 @@ export async function getElevation(
     const url = `https://api.open-meteo.com/v1/elevation?latitude=${latitude.toFixed(4)}&longitude=${longitude.toFixed(4)}`;
 
     const response = await fetch(url, {
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(PIPELINE.elevation.timeoutMs),
     });
 
     if (!response.ok) {

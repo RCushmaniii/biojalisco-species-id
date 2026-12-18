@@ -66,6 +66,8 @@ You have three options for each observation:
 | **Researcher** | Field team members | Submit photos, view their own observations (all statuses), browse approved gallery |
 | **Reviewer** | Dr. Veronica Rosas | Everything researchers can do + access Review Queue, approve/reject/correct observations |
 
+An **Admin** (`"role": "admin"`) can do everything a reviewer can, and can also open the admin area at `/admin/workflow`, which shows the whole identification pipeline and whether each service it depends on is answering. The role is assigned the same way as the reviewer role below.
+
 ## Setup: Assigning the Reviewer Role
 
 The reviewer role is managed through Clerk's user metadata. No code changes needed to add or remove reviewers.

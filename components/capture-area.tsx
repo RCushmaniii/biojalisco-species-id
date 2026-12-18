@@ -5,10 +5,11 @@ import { useLanguage } from '@/hooks/use-language';
 import { ViewfinderIcon, CameraIcon, UploadIcon, SearchIcon, MapPinIcon, CrosshairIcon } from './icons';
 import { extractExif, stripExif, encodeForUpload, MAX_UPLOAD_CHARS, type ExifMetadata } from '@/lib/exif';
 import type { GpsSource } from '@/lib/types';
+import { PIPELINE } from '@/lib/pipeline-config';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 const ACCEPTED_EXTENSIONS = '.jpg,.jpeg,.png,.webp,.heic,.heif';
-const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20MB
+const MAX_FILE_SIZE = PIPELINE.upload.maxFileBytes; // 20MB
 
 export interface IdentifyPayload {
   imageData: string;
