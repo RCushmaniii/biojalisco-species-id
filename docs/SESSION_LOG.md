@@ -71,17 +71,23 @@ On Vercel a non-GET request to a path that does not exist answers 200 with the n
 - Sentry is live. Robert created the project; the DSN and a build-time auth token are on Vercel (Production and Preview). A real server error from a preview build arrived with no user id or IP address, and after the token, with a readable frame and source line. Production sends server, edge and browser events with no policy violations.
 - #58: rate-limit counters moved from Upstash into Neon (`rate_limits` table, migration `0001`). One SQL statement per check, sliding window, hashed keys, expired rows swept in the same statement, 2-second timeout with the same reported in-memory fallback. Both Upstash packages removed; privacy page and diagram updated.
 - Verified in production: 320 requests in 12 seconds across instances were counted to exactly 300 and then refused with `Retry-After`; `/admin/workflow` shows 11 of 11 with "Neon · 3 active counters".
+- Feature team added (PR 59): eight review-only specialists in `.claude/agents/` and the flow in `.claude/skills/feature-team/SKILL.md`. Robert starts it in plain words or with `/feature-team`. A verifier gets the objective, the criteria and a frozen commit, never the developer's account.
+- First use, an independent audit of the Neon limiter (PR 58): accepted, with four findings, each reproduced and fixed in PR 59. A malformed `DATABASE_URL` would have reached the log and Sentry in full; the stored key was a bare SHA-256 that all IPv4 addresses can be matched against; the privacy page promised deletion sooner than the code delivers; `@upstash/redis` was still in the lockfile. Also fixed the in-memory fallback's clean-up, which trimmed every caller against one caller's window.
+- Checked in production after PR 59 (`7771e21`): public routes 200, signed-out writes 404 JSON, four counted image requests stored as one row keyed `image:` plus 40 hex characters, privacy page shows the new wording, no errors in the runtime log.
 
 ### Decisions Made
 
 - No keep-alive ping for an idle vendor: one less vendor instead (Robert). Counters live in the database the app already cannot run without.
 - The Sentry wizard was not run: the SDK was already wired by hand with privacy settings the wizard would overwrite.
+- Feature team is a trial here, started only on Robert's word, never by the session: every agent run costs money, and the value is unproven beyond one audit.
+- The limiter's stored key is an HMAC keyed with the connection string, with no new variable to keep. The cost: changing the database password restarts the counters, one window at most.
 
 ### Immediate Next Steps
 
 - [ ] Identify one real photo signed in and confirm it lands in the review queue (Open Items).
 - [x] Delete the unused Upstash store. Done 2026-12-18 on Robert's word: `vercel integration resource remove biojalisco-ratelimit --disconnect-all --yes`. The five `KV_*` / `REDIS_URL` variables went with it.
 - [ ] Spanish accents copy PR.
+- [ ] First real use of the feature team: ask for it in plain words on the next larger change ("run this through the team"), and judge whether what it finds is worth the agent runs.
 
 ### Technical Debt
 
