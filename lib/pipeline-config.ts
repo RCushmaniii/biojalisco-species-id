@@ -85,6 +85,12 @@ export const PIPELINE = {
     rateLimitWindowMs: 60 * 1000,
   },
 
+  /** The shared counter store behind every rate limit (lib/rate-limit.ts). */
+  rateLimit: {
+    /** A check with no answer from the database after this long falls back to memory. */
+    storeTimeoutMs: 2_000,
+  },
+
   /** GET /api/admin/status, the live checks behind the workflow diagram. */
   adminStatus: {
     rateLimitMax: 10,

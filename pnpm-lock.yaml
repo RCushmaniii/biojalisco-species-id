@@ -36,12 +36,6 @@ importers:
       '@sentry/nextjs':
         specifier: ^11.28.0
         version: 11.28.0(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
-      '@upstash/ratelimit':
-        specifier: ^2.2.4
-        version: 2.2.4(@upstash/redis@1.41.1)
-      '@upstash/redis':
-        specifier: ^1.41.1
-        version: 1.41.1
       '@vercel/blob':
         specifier: ^2.9.0
         version: 2.9.0
@@ -1465,15 +1459,6 @@ packages:
     resolution: {integrity: sha512-lrW200hZdbfRtztbygyaq/6jP6AKE8qQN2KvPcJ+x7wiD038YtnYtZ82IMNJ69GJibV7bwL3y9FgK+5w/pYt6g==}
     cpu: [x64]
     os: [win32]
-
-  '@upstash/core-analytics@0.0.10':
-    resolution: {integrity: sha512-7qJHGxpQgQr9/vmeS1PktEwvNAF7TI4iJDi8Pu2CFZ9YUGHZH4fOP5TfYlZ4aVxfopnELiE4BS4FBjyK7V1/xQ==}
-    engines: {node: '>=16.0.0'}
-
-  '@upstash/ratelimit@2.2.4':
-    resolution: {integrity: sha512-k58DPxT6GOTCYhMizgRRtsHX4UmEzlVXC+hfcGG2QUcyqgvYiAu0/B+hl8AfxP61oMme5HYl7B3pRRdfYe8E4w==}
-    peerDependencies:
-      '@upstash/redis': ^1.41.1
 
   '@upstash/redis@1.41.1':
     resolution: {integrity: sha512-HT5ixMRbylOM058GETYbh1DKV0Q5qL5bRf7YpOzpp3VR2YZNoYqsWznPvFWNFQEBTPcGANWoCDvA1+M2f6ub4w==}
@@ -4179,18 +4164,10 @@ snapshots:
   '@unrs/resolver-binding-win32-x64-msvc@1.11.1':
     optional: true
 
-  '@upstash/core-analytics@0.0.10':
-    dependencies:
-      '@upstash/redis': 1.41.1
-
-  '@upstash/ratelimit@2.2.4(@upstash/redis@1.41.1)':
-    dependencies:
-      '@upstash/core-analytics': 0.0.10
-      '@upstash/redis': 1.41.1
-
   '@upstash/redis@1.41.1':
     dependencies:
       uncrypto: 0.1.3
+    optional: true
 
   '@vercel/blob@2.9.0':
     dependencies:
@@ -5897,7 +5874,8 @@ snapshots:
       has-symbols: 1.1.0
       which-boxed-primitive: 1.1.1
 
-  uncrypto@0.1.3: {}
+  uncrypto@0.1.3:
+    optional: true
 
   undici-types@6.21.0: {}
 

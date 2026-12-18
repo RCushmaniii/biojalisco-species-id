@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, real, integer, jsonb, timestamp, boolean, index } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, real, integer, bigint, jsonb, timestamp, boolean, index, primaryKey } from 'drizzle-orm/pg-core';
 
 export const observations = pgTable('observations', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -42,4 +42,19 @@ export const observations = pgTable('observations', {
   index('idx_observations_created_at').on(table.createdAt),
   index('idx_observations_scientific_name').on(table.scientificName),
   index('idx_observations_status').on(table.status),
+]);
+
+// Request counters for lib/rate-limit.ts. One row per limiter key per time
+// window. `key` never holds a raw user id or IP address: the limiter stores a
+// one-way hash. Rows are short-lived and the limiter deletes them itself once
+// `expires_at` has passed, so this table stays a few rows long.
+export const rateLimits = pgTable('rate_limits', {
+  key: text('key').notNull(),
+  // Window number: epoch milliseconds divided by the window length.
+  bucket: bigint('bucket', { mode: 'number' }).notNull(),
+  count: integer('count').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.key, table.bucket] }),
+  index('idx_rate_limits_expires_at').on(table.expiresAt),
 ]);

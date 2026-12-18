@@ -7,7 +7,7 @@ export type UpstreamService =
   | "openai"
   | "gbif"
   | "enciclovida"
-  | "upstash";
+  | "rate-limit-store";
 
 /**
  * Record that an external service failed, without failing the request.

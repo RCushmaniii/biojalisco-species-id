@@ -9,6 +9,7 @@ AI-powered species identification web app for Jalisco biodiversity research. Bui
 - **Framework**: Next.js 16 (App Router) + TypeScript
 - **Auth**: Clerk (invite-only, sign-up disabled) -- optional, app works without it
 - **Database**: Neon Postgres + Drizzle ORM 0.45 -- optional, observations persist only when configured
+- **Rate limiting**: counters in the same Neon database (`rate_limits` table), no separate store
 - **Storage**: Vercel Blob (image uploads, compressed with sharp)
 - **AI**: OpenAI GPT-4o Vision (identification + bilingual descriptions)
 - **Data APIs**: iNaturalist public API (regional species context), GBIF (verified taxonomy/IUCN/distributions), EncicloVida/CONABIO (Mexico endemic status, NOM-059, indigenous names)
@@ -43,7 +44,7 @@ AI-powered species identification web app for Jalisco biodiversity research. Bui
 - `app/api/admin/status/route.ts` -- Admin-only, rate-limited live checks of every service (probes in `lib/admin-status.ts`)
 - `lib/pipeline-config.ts` -- Every limit, timeout and model setting in the pipeline. The pipeline and the workflow diagram both read it. Add new limits here, not inline
 - `lib/workflow.ts` -- The workflow described as data for the diagram. Change a step's behaviour, change its entry here in the same commit
-- `lib/rate-limit.ts` -- Upstash sliding-window limiter with a logged per-instance in-memory fallback
+- `lib/rate-limit.ts` -- Sliding-window limiter whose counters live in the app's own Neon database (`rate_limits` table), with a logged and Sentry-reported per-instance in-memory fallback
 - `lib/csp.ts` -- The Content-Security-Policy, built per request around a nonce. The only place the policy is defined
 - `middleware.ts` -- Clerk route protection, and where the Content-Security-Policy is set on every response. Stays `middleware.ts`, not `proxy.ts`; read the comment in the file before renaming
 - `components/` -- React components (onboarding-section, testimonial-carousel, dashboard-stats, contribution-banner, public-nav, site-footer, nav-brand, nav-links, capture-area, result-tabs, gallery-lightbox, observation-list, observation-card, observation-detail, review-queue, theme-toggle, language-toggle, icons, pwa-register, etc.)
@@ -126,7 +127,7 @@ Audited 2026-12-18. Each line below was checked against the code or live product
 - **Approved observations publish exact coordinates.** The public gallery and detail pages show latitude and longitude to four decimals, including for NOM-059 protected species. iNaturalist obscures locations of threatened taxa for this reason. A product decision for Dr. Rosas, not a bug.
 - **Image addresses contain the submitter's Clerk user id.** Photos are stored at `observations/<clerk user id>-<uuid>.jpg`, and that path is part of every public image URL. The id is opaque (no name or email), but it lets anyone group public observations by submitter. Removing it means changing the path in `app/api/identify/route.ts` and moving the existing blobs. The public pages no longer serialize `userId`, `reviewedBy` or `imageBlobPathname` (2026-12-18).
 - **Spanish copy is written without accents across the app** ("identificacion", "Terminos", "Politica"): about 130 strings, most in `app/faq/page.tsx` and `components/onboarding-section.tsx`. Found 2026-12-18, not yet fixed. New Spanish must be accented es-MX; `lib/workflow.ts` is.
-- **Rate limiting in production is running on the in-memory fallback, because Upstash is refusing the database.** Found 2026-12-18 through `/admin/workflow`. Upstash answers every request with "Your database has been temporarily rate-limited, please contact support@upstash.com". Not caused by code: the build from before that day fails the same way, and the Vercel variables are unchanged since June. Until it is cleared in the Upstash console, the limits on `/api/identify` and `/api/image` hold per serverless instance only. The admin page shows Upstash as "Refused by Upstash" while this lasts. Delete this line when it shows "PING".
+- **Rate-limit counters live in Neon, not Upstash, on purpose** (Robert, 2026-12-18). Upstash hibernates a database after 60 days without a request; this app is quiet enough that it happened (2026-12-07), and production ran on the per-instance fallback for eleven days. The choice was a scheduled keep-alive ping or one less vendor, and Robert chose one less vendor. Do not reintroduce Upstash or a keep-alive job. Keys are stored as `<scope>:<sha-256 prefix>`, never a raw member id or IP address, and the privacy page says so: keep the two in step. The admin page shows the store as "Neon · N active counters".
 - **On Vercel, a non-GET request to a path that does not exist answers 200 with the not-found page** (`POST /does-not-exist`). The not-found page is rendered on demand since the nonce policy, and Vercel gives it status 200 for write methods. Harmless on its own, but it is why `middleware.ts` answers signed-out requests to protected API routes itself instead of leaving the status to the not-found page. `next start` does not reproduce it: check against production. Measured 2026-12-18.
 - **Sentry reports minified stack traces until `SENTRY_AUTH_TOKEN` is set** on Vercel. Errors are still captured.
 - **Local `.env` points at the production database.** `pnpm db:migrate` and `pnpm db:studio` run against live data.
@@ -147,8 +148,7 @@ Copy `.env.local.example` to `.env.local`. Only `OPENAI_API_KEY` is required for
 | `OPENAI_API_KEY`                        | Yes      | OpenAI platform                                                                       |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`     | No       | Clerk dashboard                                                                       |
 | `CLERK_SECRET_KEY`                      | No       | Clerk dashboard                                                                       |
-| `DATABASE_URL`                          | No       | Neon dashboard                                                                        |
+| `DATABASE_URL`                          | No       | Neon dashboard. Also holds the rate-limit counters; without it limits are per instance |
 | `BLOB_READ_WRITE_TOKEN`                 | No       | Vercel project settings > Storage                                                     |
-| `KV_REST_API_URL` + `KV_REST_API_TOKEN` | No       | Upstash via the Vercel marketplace (rate limiting)                                    |
 | `NEXT_PUBLIC_SENTRY_DSN`                | No       | Sentry project `biojalisco-species-id`, org `cushlabsai`. Sentry stays off without it |
 | `SENTRY_AUTH_TOKEN`                     | No       | Sentry org auth token. Build-time only, uploads source maps                           |

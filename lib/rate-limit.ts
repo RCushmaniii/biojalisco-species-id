@@ -1,15 +1,24 @@
 /**
- * Distributed rate limiter.
+ * Rate limiter backed by the app's own Postgres database (Neon).
  *
- * Uses Upstash Redis (sliding window) when UPSTASH_REDIS_REST_URL and
- * UPSTASH_REDIS_REST_TOKEN are configured — shared across all serverless
- * instances and durable across deploys. Falls back to a per-instance
- * in-memory sliding window when Upstash is not configured (local dev, or
- * before the Upstash resource is provisioned), so the app never breaks.
+ * Counters live in the `rate_limits` table (lib/db/schema.ts), so a limit
+ * holds across every serverless instance and survives deploys. When
+ * DATABASE_URL is not set (local development, CI) it falls back to a
+ * per-instance in-memory limiter so the app never breaks.
+ *
+ * Until 2026-12-18 the counters lived in Upstash Redis. Upstash hibernates a
+ * database that sees no request for 60 days, and this app is quiet enough for
+ * that to happen: production ran on the in-memory fallback from 2026-12-07
+ * until someone looked. Rather than keep a second vendor awake with a
+ * scheduled ping, the counters moved into the database the app already
+ * cannot run without (Robert, 2026-12-18). Do not move them back without
+ * reading that history.
  */
 
-import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
+import { createHash } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { db } from "./db";
+import { PIPELINE } from "./pipeline-config";
 import { reportUpstreamFailure } from "./report";
 
 export interface RateLimitResult {
@@ -18,95 +27,183 @@ export interface RateLimitResult {
   resetMs: number;
 }
 
-// ── Upstash (distributed) ────────────────────────────────────────────
-let redis: Redis | null | undefined;
+// ── Postgres (shared across instances) ───────────────────────────────
 
-function getRedis(): Redis | null {
-  if (redis !== undefined) return redis;
-  // Support both the standard Upstash names and the KV_* names that Vercel's
-  // Upstash marketplace integration injects (KV_REST_API_URL / KV_REST_API_TOKEN).
-  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-  const token =
-    process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-  // Auto-pipelining is off on purpose. It is on by default, sends every command
-  // to Upstash's /pipeline endpoint, and expects a list back. When Upstash
-  // refuses the request it answers 200 with {"error": "..."} instead, and the
-  // client dies on that with "c.map is not a function", so the real reason
-  // never reaches the log. Found 2026-12-18: Upstash had rate-limited this
-  // database and production logged only the TypeError. With it off, the same
-  // refusal surfaces as an UpstashError carrying Upstash's own words. The
-  // limiter sends one command per check, so there is nothing to batch.
-  redis =
-    url && token
-      ? new Redis({ url, token, enableAutoPipelining: false })
-      : null;
-  return redis;
-}
+const hasDatabase = () => Boolean(process.env.DATABASE_URL);
 
-/** Upstash's own refusal of the database: over quota, or suspended. */
-function isThrottledByUpstash(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    /rate-limited|limit exceeded|max (daily|monthly)/i.test(error.message)
-  );
+/**
+ * What is stored in place of the caller's key. Callers pass keys such as
+ * "identify:<member id>" and "image:<ip address>". The readable part before
+ * the colon is kept, so the table can be read by a person; the identifying
+ * part is replaced by a one-way hash, so the database never holds a member id
+ * or an IP address for this purpose. The window length is part of the hash
+ * because the same key with a different window is a different counter.
+ */
+function storedKey(key: string, windowMs: number): string {
+  const colon = key.indexOf(":");
+  const scope = colon > 0 ? key.slice(0, colon) : "key";
+  const digest = createHash("sha256")
+    .update(`${windowMs}|${key}`)
+    .digest("hex")
+    .slice(0, 40);
+  return `${scope}:${digest}`;
 }
 
 /**
- * Says which store the limiter is really using. "memory" means Upstash is not
- * configured and limits are per instance only. "throttled" means Upstash is
- * configured but is refusing this database (quota or suspension), so limits
- * are per instance as well. Throws if Upstash does not answer at all. Used by
- * the admin status route.
+ * Rejects if the database has not answered in time, so a slow store cannot
+ * stall a request.
+ *
+ * `query` must be turned into a real promise exactly once. A Drizzle query is
+ * a lazy thenable: it runs the statement every time `.then()` is called on it,
+ * so touching it twice (once for `.catch`, once for the race) sent every
+ * counter update to the database twice. Caught by the limiter check against
+ * the real database on 2026-12-18, before this shipped.
  */
-export async function checkRateLimitStore(): Promise<
-  "upstash" | "memory" | "throttled"
-> {
-  const client = getRedis();
-  if (!client) return "memory";
+async function withTimeout<T>(query: PromiseLike<T>, ms: number): Promise<T> {
+  const work = Promise.resolve(query);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer after ${ms} ms`)), ms);
+  });
+  // If the timeout wins, the query is still in flight; its eventual failure
+  // must not surface as an unhandled rejection.
+  work.catch(() => {});
   try {
-    await client.ping();
-    return "upstash";
-  } catch (error) {
-    if (isThrottledByUpstash(error)) return "throttled";
-    throw error;
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-// One Ratelimit instance per (max, window) config — Upstash configures the
-// limiter at construction, not per call, so we cache by config.
-const limiterCache = new Map<string, Ratelimit>();
+interface CounterRow extends Record<string, unknown> {
+  count: number | null;
+  weighted: number | string;
+  progress: number | string;
+}
 
-function getLimiter(maxRequests: number, windowMs: number): Ratelimit | null {
-  const client = getRedis();
-  if (!client) return null;
-  const cacheKey = `${maxRequests}:${windowMs}`;
-  let limiter = limiterCache.get(cacheKey);
-  if (!limiter) {
-    limiter = new Ratelimit({
-      redis: client,
-      limiter: Ratelimit.slidingWindow(maxRequests, `${windowMs} ms`),
-      prefix: "rl",
-      analytics: false,
-    });
-    limiterCache.set(cacheKey, limiter);
+/**
+ * One statement, one round trip, and atomic for a given key.
+ *
+ * Sliding window, the same approximation Upstash used: the request counts
+ * against the hits in the current window plus the hits in the previous window
+ * weighted by how much of that window still overlaps the last `windowMs`.
+ *
+ *   clock  the database's clock, so every instance agrees on the window
+ *   swept  deletes counters that have expired. SKIP LOCKED and a LIMIT keep it
+ *          from ever waiting on, or deadlocking with, another request
+ *   prev   the previous window's hits, weighted
+ *   hit    adds one to the current window, but only while the total is under
+ *          the limit. A refused request is not counted, so hammering a closed
+ *          door does not keep it closed for longer
+ *
+ * `count` comes back null when the request was refused.
+ */
+async function checkRateLimitInPostgres(
+  key: string,
+  maxRequests: number,
+  windowMs: number,
+): Promise<RateLimitResult> {
+  const stored = storedKey(key, windowMs);
+
+  const result = await withTimeout(
+    db.execute<CounterRow>(sql`
+      WITH clock AS (
+        SELECT (extract(epoch FROM now()) * 1000)::bigint AS ms
+      ),
+      w AS (
+        SELECT ms / ${windowMs}::bigint AS bucket,
+               (ms % ${windowMs}::bigint)::float8 / ${windowMs}::float8 AS progress
+        FROM clock
+      ),
+      swept AS (
+        DELETE FROM rate_limits
+        WHERE (key, bucket) IN (
+          SELECT key, bucket FROM rate_limits
+          WHERE expires_at < now()
+          LIMIT 200
+          FOR UPDATE SKIP LOCKED
+        )
+      ),
+      prev AS (
+        SELECT COALESCE(
+                 (SELECT r.count FROM rate_limits r
+                  WHERE r.key = ${stored}::text
+                    AND r.bucket = (SELECT bucket FROM w) - 1),
+                 0
+               )::float8 * (1 - (SELECT progress FROM w)) AS weighted
+      ),
+      hit AS (
+        INSERT INTO rate_limits (key, bucket, count, expires_at)
+        SELECT ${stored}::text, w.bucket, 1,
+               now() + make_interval(secs => ${windowMs}::float8 * 2 / 1000)
+        FROM w, prev
+        WHERE prev.weighted < ${maxRequests}::float8
+        ON CONFLICT (key, bucket) DO UPDATE
+          SET count = rate_limits.count + 1
+          WHERE rate_limits.count + (SELECT weighted FROM prev) < ${maxRequests}::float8
+        RETURNING count
+      )
+      SELECT (SELECT count FROM hit) AS count,
+             (SELECT weighted FROM prev) AS weighted,
+             (SELECT progress FROM w) AS progress
+    `),
+    PIPELINE.rateLimit.storeTimeoutMs,
+  );
+
+  const row = result.rows[0];
+  if (!row) throw new Error("the counter query returned no row");
+
+  const weighted = Number(row.weighted);
+  const progress = Number(row.progress);
+  // The current window ends here. Used for Retry-After on a refusal.
+  const resetMs = Math.max(0, Math.ceil((1 - progress) * windowMs));
+
+  if (row.count == null) {
+    return { allowed: false, remaining: 0, resetMs };
   }
-  return limiter;
+  return {
+    allowed: true,
+    remaining: Math.max(
+      0,
+      Math.floor(maxRequests - weighted - Number(row.count)),
+    ),
+    resetMs,
+  };
+}
+
+/**
+ * Says which store the limiter is really using, by asking it. "memory" means
+ * DATABASE_URL is not set and limits are per instance only. Throws if the
+ * database does not answer or the `rate_limits` table is missing. Used by the
+ * admin status route.
+ */
+export async function checkRateLimitStore(): Promise<
+  { store: "postgres"; counters: number } | { store: "memory" }
+> {
+  if (!hasDatabase()) return { store: "memory" };
+  const result = await withTimeout(
+    db.execute<{ counters: number }>(
+      sql`SELECT count(*)::int AS counters FROM rate_limits WHERE expires_at > now()`,
+    ),
+    PIPELINE.rateLimit.storeTimeoutMs,
+  );
+  return { store: "postgres", counters: Number(result.rows[0]?.counters ?? 0) };
 }
 
 // ── In-memory fallback ───────────────────────────────────────────────
 //
-// Reached when Upstash is not configured, or is configured but unreachable.
-// Worth being blunt about what it is: each serverless instance keeps its own
-// Map, so the real limit is the configured one multiplied by however many
-// instances are warm, and it resets on every deploy and cold start. It stops a
-// naive loop from one client and nothing more.
+// Reached when the database is not configured, or is configured but did not
+// answer. Worth being blunt about what it is: each serverless instance keeps
+// its own Map, so the real limit is the configured one multiplied by however
+// many instances are warm, and it resets on every deploy and cold start. It
+// stops a naive loop from one client and nothing more.
 //
 // It is kept because silently allowing everything would be worse, and because
-// blocking all traffic on a transient Upstash blip would be worse still. What
-// is NOT acceptable is arriving here quietly — see the logging at both call
-// sites below.
+// blocking all traffic on a database blip would be worse still. What is NOT
+// acceptable is arriving here quietly: see the logging at both call sites
+// below.
 
-/** Report a failing Upstash to Sentry once per instance. */
+/** Report a failing store to Sentry once per instance. */
 let reportedFallback = false;
 
 /** Warn once per instance rather than on every request. */
@@ -116,10 +213,9 @@ function warnUnconfiguredOnce() {
   warnedUnconfigured = true;
   if (process.env.NODE_ENV === "production") {
     console.error(
-      "[rate-limit] No Upstash credentials (UPSTASH_REDIS_REST_URL/TOKEN or " +
-        "KV_REST_API_URL/TOKEN). Rate limiting is per-instance in-memory only, " +
-        "which does NOT hold across serverless instances and resets on every " +
-        "deploy. Connect Upstash via the Vercel marketplace.",
+      "[rate-limit] DATABASE_URL is not set. Rate limiting is per-instance " +
+        "in-memory only, which does NOT hold across serverless instances and " +
+        "resets on every deploy.",
     );
   }
 }
@@ -180,8 +276,24 @@ function checkRateLimitInMemory(
 }
 
 /**
+ * The database's own words for a failure, without the query. Drizzle wraps
+ * driver errors in one whose message repeats the whole statement and its
+ * parameters; the cause underneath is the short, useful part.
+ */
+function failureReason(error: unknown): string {
+  const cause = error instanceof Error ? error.cause : undefined;
+  const message =
+    cause instanceof Error
+      ? cause.message
+      : error instanceof Error
+        ? error.message
+        : String(error);
+  return message.split("\n")[0].slice(0, 200);
+}
+
+/**
  * Check if a request is within rate limits.
- * @param key - Unique identifier (userId, IP, etc.)
+ * @param key - Unique identifier, as "<scope>:<user id or IP address>"
  * @param maxRequests - Max requests per window
  * @param windowMs - Window duration in milliseconds
  */
@@ -190,51 +302,36 @@ export async function checkRateLimit(
   maxRequests: number,
   windowMs: number,
 ): Promise<RateLimitResult> {
-  const limiter = getLimiter(maxRequests, windowMs);
-
-  if (limiter) {
-    try {
-      const { success, remaining, reset } = await limiter.limit(key);
-      return {
-        allowed: success,
-        remaining,
-        resetMs: Math.max(0, reset - Date.now()),
-      };
-    } catch (err) {
-      // Redis unreachable — fall back to the in-memory limiter rather than
-      // blocking all traffic on a transient Upstash outage.
-      //
-      // The fallback is NOT equivalent protection. Each serverless instance
-      // keeps its own Map, so the effective limit is multiplied by however many
-      // instances are warm. It is a speed bump, not a limit.
-      //
-      // This used to be a bare `catch {}`. That meant a Redis outage, or a
-      // rotated token, degraded the limiter to near-nothing with no log line
-      // anywhere — indistinguishable from working correctly from the outside.
-      // Loud on the way down is the whole point.
-      //
-      // For a non-2xx answer the Upstash client appends ", command was: [...]"
-      // to its message, and that command holds the limiter key: a member's id
-      // or a visitor's IP address. Cut it off before it reaches a log or Sentry.
-      const reason = (err instanceof Error ? err.message : String(err))
-        .split(", command was:")[0]
-        .slice(0, 200);
-      console.error(
-        "[rate-limit] Upstash unreachable — falling back to per-instance " +
-          "in-memory limiting, which does NOT hold across instances:",
-        reason,
-      );
-      // The log line above was not enough on its own: this ran in production
-      // for an unknown time before anyone looked. Once per instance, so an
-      // outage is one Sentry issue and not one per request.
-      if (!reportedFallback) {
-        reportedFallback = true;
-        reportUpstreamFailure("upstash", { error: new Error(reason) });
-      }
-      return checkRateLimitInMemory(key, maxRequests, windowMs);
-    }
+  if (!hasDatabase()) {
+    warnUnconfiguredOnce();
+    return checkRateLimitInMemory(key, maxRequests, windowMs);
   }
 
-  warnUnconfiguredOnce();
-  return checkRateLimitInMemory(key, maxRequests, windowMs);
+  try {
+    return await checkRateLimitInPostgres(key, maxRequests, windowMs);
+  } catch (err) {
+    // The database did not answer. Fall back to the in-memory limiter rather
+    // than blocking all traffic on a transient outage.
+    //
+    // The fallback is NOT equivalent protection. Each serverless instance
+    // keeps its own Map, so the effective limit is multiplied by however many
+    // instances are warm. It is a speed bump, not a limit.
+    //
+    // This used to be a bare `catch {}`, and later a log line nobody read:
+    // the previous store was refusing every request for eleven days before
+    // anyone looked. Loud on the way down is the whole point.
+    const reason = failureReason(err);
+    console.error(
+      "[rate-limit] The counter store did not answer. Falling back to " +
+        "per-instance in-memory limiting, which does NOT hold across instances:",
+      reason,
+    );
+    // Once per instance, so an outage is one Sentry issue and not one per
+    // request.
+    if (!reportedFallback) {
+      reportedFallback = true;
+      reportUpstreamFailure("rate-limit-store", { error: new Error(reason) });
+    }
+    return checkRateLimitInMemory(key, maxRequests, windowMs);
+  }
 }
