@@ -53,14 +53,6 @@ Written by Next 16.5.3 itself (`node_modules/next/dist/server/lib/generate-agent
 
 **Next:** Robert decides: commit the block, or turn the feature off.
 
-### The Upstash database is no longer used and is still provisioned
-
-**Low** · opened 2026-12-18 · blocks: nothing; it costs nothing while idle and will hibernate again after 60 days
-
-Rate limiting moved to Neon in #58. The Vercel Marketplace store `biojalisco-ratelimit` and its five variables (`KV_REST_API_URL`, `KV_REST_API_TOKEN`, `KV_REST_API_READ_ONLY_TOKEN`, `KV_URL`, `REDIS_URL`) are read by nothing.
-
-**Next:** Robert says "delete the Upstash database" and a session removes the store, or he removes it at https://vercel.com/rcushmaniii-projects/biojalisco-species-id/stores.
-
 ### Small standing debt
 
 **Low** · opened 2026-12-18
@@ -88,7 +80,7 @@ On Vercel a non-GET request to a path that does not exist answers 200 with the n
 ### Immediate Next Steps
 
 - [ ] Identify one real photo signed in and confirm it lands in the review queue (Open Items).
-- [ ] Decide whether to delete the unused Upstash store (Open Items).
+- [x] Delete the unused Upstash store. Done 2026-12-18 on Robert's word: `vercel integration resource remove biojalisco-ratelimit --disconnect-all --yes`. The five `KV_*` / `REDIS_URL` variables went with it.
 - [ ] Spanish accents copy PR.
 
 ### Technical Debt
