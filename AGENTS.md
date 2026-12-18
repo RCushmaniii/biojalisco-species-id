@@ -61,7 +61,11 @@ AI-powered species identification web app for Jalisco biodiversity research. Bui
 pnpm install      # Install dependencies
 pnpm dev          # Start dev server
 pnpm build        # Production build
-pnpm db:push      # Push schema to Neon (requires DATABASE_URL)
+pnpm lint         # ESLint (blocking in CI)
+pnpm typecheck    # tsc --noEmit (blocking in CI)
+pnpm smoke        # Start the production build and check the public surface (run pnpm build first)
+pnpm db:generate  # After editing lib/db/schema.ts: write a new migration into drizzle/
+pnpm db:migrate   # Apply pending migrations (requires DATABASE_URL). Local .env points at PRODUCTION.
 pnpm db:studio    # Open Drizzle Studio
 ```
 
@@ -69,11 +73,15 @@ pnpm db:studio    # Open Drizzle Studio
 
 The `/api/identify` route runs this sequence:
 
-1. **iNaturalist** -- queries `/v1/observations/species_counts` near GPS coords for vertebrate species list (50km radius, research-grade). Feeds this as "regional field guide" context to GPT-4o.
+1. **iNaturalist** -- queries `/v1/observations/species_counts` near GPS coords for vertebrate species list (15 km radius, research-grade, top 50 species, 30 passed to the model). Feeds this as "regional field guide" context to GPT-4o.
 2. **GPT-4o Vision** -- identifies the species from the photo + location + species context. Returns structured JSON with taxonomy, ecology, geography, conservation, similar species, bilingual descriptions.
 3. **GBIF + EncicloVida** (parallel via `Promise.allSettled()`) -- GBIF matches the scientific name via `/v1/species/match`, fetches verified IUCN status, distributions, and vernacular names. EncicloVida (`api.enciclovida.mx`) provides Mexico-specific data: endemic/native/exotic classification, NOM-059-SEMARNAT protection status, Spanish common names, indigenous language names, Wikipedia summaries, and CONABIO-verified photos.
 
-All four APIs are best-effort with independent timeouts. If any external API is slow/down, identification still works with AI-only data.
+Before step 1 runs, the route also reverse-geocodes the coordinates (OpenStreetMap Nominatim) and looks up elevation (Open-Meteo), in parallel with iNaturalist.
+
+Every external call is best-effort with its own timeout. If a service is slow or down, identification still works with less data. A failure is never silent: `lib/report.ts` logs it and sends it to Sentry. "Not found" (a 404) is a normal answer and is not reported.
+
+**EncicloVida search terms use `+` for spaces, not `%20`.** Their gateway answers 502 to any path with an encoded space, and every scientific name has one. See `encodeSearchTerm` in `lib/enciclovida.ts`. Until 2026-12-18 this stage returned nothing for every species.
 
 ## Key Patterns & Conventions
 
@@ -98,8 +106,7 @@ All four APIs are best-effort with independent timeouts. If any external API is 
 
 Phase 1 complete + PWA conversion + approval workflow. Four-API pipeline, Clerk auth, Neon database, Vercel Blob storage, community gallery, theme system, mobile nav, SEO, PWA all deployed. Current priorities:
 
-- Move Clerk from the development instance to a production instance on `biojalisco.cushlabs.ai` (see Known Issues)
-- Set reviewer role on Dr. Rosas's Clerk account (not confirmed as of 2026-12-18)
+- Clerk has 2 users, 1 with `role: reviewer` (checked 2026-12-18)
 - Phase 2 planning (species dashboards, geographic heatmaps)
 - Production testing with research team
 
@@ -107,17 +114,15 @@ Phase 1 complete + PWA conversion + approval workflow. Four-API pipeline, Clerk 
 
 Audited 2026-12-18. Each line below was checked against the code or live production on that date.
 
-- **Production runs on a Clerk development instance.** The live sign-in page ships a `pk_test_` key and redirects through `*.clerk.accounts.dev`. Development instances are capped and not meant for real users. The custom domain `biojalisco.cushlabs.ai` is live, so a production instance is possible. The CSP in `next.config.ts` names `clerk.biojalisco-species-id.vercel.app`, which does not exist; it must become the real Clerk domain at cutover.
-- **Uploads over about 3 MB fail with a 413.** Vercel rejects request bodies over 4.5 MB before the function runs (a 6 MB POST to `/api/identify` returned 413). `lib/exif.ts` re-encodes at full native resolution, so a modern phone photo can exceed that once base64-encoded. The UI and the route both advertise 20 MB. Fix: downscale in `stripExif` (the server already resizes to 1920px).
-- **No error monitoring.** Sentry is not installed. Failures in the pipeline are `console.error` only.
-- **No automated tests in CI.** `tests/` holds three Python Playwright scripts that nothing runs. CI is lint (non-blocking, `continue-on-error`) and build.
-- **Schema changes are unversioned.** `drizzle-kit push` only; there is no migrations directory.
-- **`/observations/<not-a-uuid>` returns 500**, not 404. The id reaches Postgres unvalidated.
-- **CSP allows `'unsafe-inline'` and `'unsafe-eval'` for scripts**, which is what made the image proxy issue (fixed in #52) exploitable.
-- **Privacy page omits three processors** that receive data: Upstash (IP-keyed rate limits), OpenStreetMap Nominatim and Open-Meteo (coordinates).
-- **Two framework deprecations on Next 16.5**: the `middleware` file name (blocked, see `middleware.ts`) and the Edge runtime in `app/opengraph-image.tsx`.
-- **Domain split.** Sitemap, JSON-LD and metadata use `biojalisco.cushlabs.ai`; `robots.txt`, `site.webmanifest` and the CSP use `biojalisco-species-id.vercel.app`. Both hosts serve the app with no redirect between them.
-- Function timeout is `maxDuration = 60` in `app/api/identify/route.ts`. The full pipeline can take 8-20s.
+- **Production runs on a Clerk development instance, on purpose while the app is in testing** (Robert, 2026-12-18). The live sign-in page ships a `pk_test_` key and redirects through `*.clerk.accounts.dev`. Before real users arrive it needs a production instance on `biojalisco.cushlabs.ai`.
+- **`middleware.ts` is a deprecated file name in Next 16 and cannot be renamed yet.** Re-tested 2026-12-18: under `proxy.ts`, signed-out API calls get a 307 to the sign-in page. The measurements and the way out are in the comment in `middleware.ts`.
+- **No Spanish privacy notice.** `app/privacy/page.tsx` is English only. For users in Mexico the operative document is an aviso de privacidad that names the ARCO rights and gives the controller's address (LFPDPPP). Writing it needs the controller's legal address, which is not in this repo.
+- **Approved observations publish exact coordinates.** The public gallery and detail pages show latitude and longitude to four decimals, including for NOM-059 protected species. iNaturalist obscures locations of threatened taxa for this reason. A product decision for Dr. Rosas, not a bug.
+- **Image addresses contain the submitter's Clerk user id.** Photos are stored at `observations/<clerk user id>/<file>`, and that path is part of every public image URL. The id is opaque (no name or email), but it lets anyone group public observations by submitter. Removing it means changing the path in `app/api/identify/route.ts` and moving the existing blobs. The public pages no longer serialize `userId`, `reviewedBy` or `imageBlobPathname` (2026-12-18).
+- **Sentry reports minified stack traces until `SENTRY_AUTH_TOKEN` is set** on Vercel. Errors are still captured.
+- **Local `.env` points at the production database.** `pnpm db:migrate` and `pnpm db:studio` run against live data.
+- Function timeout is `maxDuration = 60` in `app/api/identify/route.ts`. The full pipeline takes about 9 seconds (measured 2026-12-18: context 0.6 s, GPT-4o 6.6 s, enrichment 1.4 s).
+- **Uploads are capped client-side.** `lib/exif.ts` downscales to 1920px and keeps the request under 4,000,000 characters, because Vercel rejects bodies over 4.5 MB with a 413 before the function runs. Do not raise `MAX_UPLOAD_CHARS` past that.
 - iNaturalist CV API is NOT publicly available (fee-based access only). We use their public observations API for species context instead.
 - No offline support -- requires network for identification.
 - No image cropping/rotation UI -- relies on device camera orientation.
@@ -135,3 +140,6 @@ Copy `.env.local.example` to `.env.local`. Only `OPENAI_API_KEY` is required for
 | `CLERK_SECRET_KEY`                  | No       | Clerk dashboard                   |
 | `DATABASE_URL`                      | No       | Neon dashboard                    |
 | `BLOB_READ_WRITE_TOKEN`             | No       | Vercel project settings > Storage |
+| `KV_REST_API_URL` + `KV_REST_API_TOKEN` | No   | Upstash via the Vercel marketplace (rate limiting) |
+| `NEXT_PUBLIC_SENTRY_DSN`            | No       | Sentry project `biojalisco-species-id`, org `cushlabsai`. Sentry stays off without it |
+| `SENTRY_AUTH_TOKEN`                 | No       | Sentry org auth token. Build-time only, uploads source maps |

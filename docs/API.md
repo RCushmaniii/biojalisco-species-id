@@ -23,7 +23,7 @@ Identifies a species from a photo using the four-API pipeline (iNaturalist + GPT
 
 **Notes:**
 - `image_data` accepts raw base64 or `data:image/jpeg;base64,...` format (prefix is stripped automatically)
-- GPS coordinates enable iNaturalist regional filtering (50km radius). Without them, the pipeline skips Step 1 and relies on GPT-4o alone.
+- GPS coordinates enable iNaturalist regional filtering (15 km radius). Without them, the pipeline skips Step 1 and relies on GPT-4o alone.
 
 ### Response (Success)
 

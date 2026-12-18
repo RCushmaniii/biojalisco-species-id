@@ -15,7 +15,7 @@ export default function PrivacyPage() {
       <div className="legal-page">
         <div className="legal-content">
           <h1>Privacy Policy</h1>
-          <p className="legal-effective">Effective: March 8, 2026</p>
+          <p className="legal-effective">Effective: December 18, 2026</p>
 
           <p>
             This policy describes how BioJalisco Species Identifier (&ldquo;the Platform&rdquo;),
@@ -37,23 +37,49 @@ export default function PrivacyPage() {
           <h3>Observation Data</h3>
           <p>When you identify a species, the following data is collected and stored:</p>
           <ul>
-            <li><strong>Photos</strong> -- Compressed and stored in Vercel Blob storage</li>
-            <li><strong>GPS coordinates</strong> -- Latitude and longitude from your device (when you grant location permission)</li>
+            <li><strong>Photos</strong> -- Resized, re-encoded, and stored in private Vercel Blob storage. Re-encoding removes metadata embedded in the file, such as GPS tags</li>
+            <li><strong>Location</strong> -- Latitude and longitude from your device (when you grant location permission), from the photo&apos;s own metadata, or from a place name you type in. We also store the place name and elevation derived from those coordinates</li>
+            <li><strong>Photo details</strong> -- The date the photo was taken and the camera make and model, when the photo carries them</li>
+            <li><strong>Field notes</strong> -- Any habitat or environment notes you add, up to 500 characters</li>
             <li><strong>Identification results</strong> -- Species name, taxonomy, ecology, conservation status, and other structured data returned by the pipeline</li>
+            <li><strong>Review record</strong> -- Whether a reviewer approved or rejected the observation, any correction they made, and their notes</li>
             <li><strong>Timestamps</strong> -- When the observation was created</li>
           </ul>
+
+          <h3>Review and Publication</h3>
+          <p>
+            Every new observation starts as pending and is visible to you and to the Platform&apos;s
+            reviewers. If a reviewer approves it, the observation is published in the public
+            gallery, where anyone can see the photo, the identification, the place name and
+            coordinates, the elevation, the date and camera details, and your field notes. Your name
+            and email address are not shown. Do not submit an observation you are not willing to
+            have published.
+          </p>
 
           <h3>Automatically Collected</h3>
           <p>
             Standard web server logs (IP address, browser type, request timestamps) are collected
             by our hosting provider (Vercel) for security and performance monitoring.
           </p>
+          <p>
+            To limit abuse, we count requests in Upstash Redis: identifications are counted against
+            your user ID over a 15-minute window, and image requests against your IP address over a
+            60-second window. The counters expire on their own.
+          </p>
+          <p>
+            When something fails, an error report is sent to Sentry so we can fix it. Reports
+            contain technical details about the failure. They are configured not to include your IP
+            address, your user ID, or the contents of requests such as photos. We do not record
+            sessions.
+          </p>
 
           <h2>2. How We Use Your Information</h2>
           <ul>
-            <li><strong>Species identification</strong> -- Photos and GPS coordinates are sent to OpenAI (GPT-4o) for analysis and to iNaturalist for regional species context</li>
+            <li><strong>Species identification</strong> -- Your photo, coordinates, place name, elevation, and field notes are sent to OpenAI (GPT-4o) for analysis</li>
+            <li><strong>Regional context</strong> -- Your coordinates are sent to iNaturalist for a list of species recorded nearby, to OpenStreetMap Nominatim for the place name, and to Open-Meteo for the elevation. A place name you type in is sent to OpenStreetMap Nominatim to find its coordinates</li>
             <li><strong>Data enrichment</strong> -- Scientific names are sent to GBIF and EncicloVida (CONABIO) for taxonomy verification and conservation data</li>
-            <li><strong>Observation storage</strong> -- Your data is stored so you can review past identifications</li>
+            <li><strong>Observation storage</strong> -- Your data is stored so you can review past identifications, and so reviewers can verify them</li>
+            <li><strong>Public gallery</strong> -- Approved observations are published, as described above</li>
             <li><strong>Platform improvement</strong> -- Anonymized, aggregated usage data may be used to improve identification accuracy</li>
           </ul>
 
@@ -70,14 +96,30 @@ export default function PrivacyPage() {
             </thead>
             <tbody>
               <tr>
-                <td>OpenAI</td>
-                <td>Photo, GPS coordinates</td>
+                <td>
+                  <a href="https://openai.com/policies/privacy-policy/" target="_blank" rel="noopener noreferrer" className="gbif-link">OpenAI</a>
+                </td>
+                <td>Photo, coordinates, place name, elevation, field notes</td>
                 <td>AI species identification</td>
               </tr>
               <tr>
                 <td>iNaturalist</td>
-                <td>GPS coordinates</td>
+                <td>Coordinates</td>
                 <td>Regional species context</td>
+              </tr>
+              <tr>
+                <td>
+                  <a href="https://osmfoundation.org/wiki/Privacy_Policy" target="_blank" rel="noopener noreferrer" className="gbif-link">OpenStreetMap Nominatim</a>
+                </td>
+                <td>Coordinates, place names you search for</td>
+                <td>Converting between coordinates and place names</td>
+              </tr>
+              <tr>
+                <td>
+                  <a href="https://open-meteo.com/en/terms" target="_blank" rel="noopener noreferrer" className="gbif-link">Open-Meteo</a>
+                </td>
+                <td>Coordinates</td>
+                <td>Elevation lookup</td>
               </tr>
               <tr>
                 <td>GBIF</td>
@@ -90,14 +132,39 @@ export default function PrivacyPage() {
                 <td>Mexico-specific conservation data</td>
               </tr>
               <tr>
-                <td>Clerk</td>
-                <td>Authentication tokens</td>
+                <td>
+                  <a href="https://clerk.com/legal/privacy" target="_blank" rel="noopener noreferrer" className="gbif-link">Clerk</a>
+                </td>
+                <td>Account details, authentication tokens</td>
                 <td>User authentication</td>
               </tr>
               <tr>
-                <td>Vercel</td>
-                <td>Application data, server logs</td>
-                <td>Hosting and storage</td>
+                <td>
+                  <a href="https://vercel.com/legal/privacy-policy" target="_blank" rel="noopener noreferrer" className="gbif-link">Vercel</a>
+                </td>
+                <td>Application data, photos, server logs</td>
+                <td>Hosting and photo storage</td>
+              </tr>
+              <tr>
+                <td>
+                  <a href="https://neon.com/privacy-policy" target="_blank" rel="noopener noreferrer" className="gbif-link">Neon</a>
+                </td>
+                <td>Observation records</td>
+                <td>Database</td>
+              </tr>
+              <tr>
+                <td>
+                  <a href="https://upstash.com/trust/privacy.pdf" target="_blank" rel="noopener noreferrer" className="gbif-link">Upstash</a>
+                </td>
+                <td>User ID or IP address, as short-lived request counters</td>
+                <td>Rate limiting</td>
+              </tr>
+              <tr>
+                <td>
+                  <a href="https://sentry.io/privacy/" target="_blank" rel="noopener noreferrer" className="gbif-link">Sentry</a>
+                </td>
+                <td>Technical error reports</td>
+                <td>Error monitoring</td>
               </tr>
             </tbody>
           </table>
@@ -107,17 +174,20 @@ export default function PrivacyPage() {
           <h2>4. Data Storage and Security</h2>
           <ul>
             <li>Observation data is stored in Neon Postgres (encrypted at rest)</li>
-            <li>Photos are stored in Vercel Blob storage</li>
-            <li>All API keys are server-side only and never exposed to the client</li>
+            <li>Photos are stored in private Vercel Blob storage and served through the Platform</li>
+            <li>API keys for the services above are kept on the server</li>
             <li>All connections use HTTPS</li>
-            <li>Access to observations is scoped to the authenticated user who created them</li>
+            <li>Pending and rejected observations are visible only to you and to reviewers. Approved observations are public</li>
+            <li>A photo&apos;s address is long and random but is not protected by a password: anyone who has the link to a photo can view it</li>
           </ul>
+          <p>No system is completely secure, and we cannot guarantee the security of your data.</p>
 
           <h2>5. Data Retention</h2>
           <p>
             Your observation data is retained for as long as your account is active. You can delete
-            individual observations at any time through the Platform. When an observation is deleted,
-            the associated image is also removed from storage.
+            individual observations at any time through the Platform, including ones that have been
+            published. When an observation is deleted, the associated image is also removed from
+            storage. Rate-limit counters expire within minutes.
           </p>
 
           <h2>6. Your Rights</h2>
@@ -140,8 +210,10 @@ export default function PrivacyPage() {
           <h2>8. Cookies and Local Storage</h2>
           <p>
             The Platform uses minimal client-side storage: a language preference and theme preference
-            in localStorage. Clerk may use cookies for session management. We do not use tracking
-            cookies or analytics platforms.
+            in localStorage. If you install the app, your browser also keeps a local copy of pages
+            you have visited so they load faster. Clerk uses cookies for session management. We do
+            not use tracking cookies or analytics platforms. Sentry, described above, receives error
+            reports only.
           </p>
 
           <h2>9. Children</h2>

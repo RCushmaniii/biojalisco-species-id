@@ -20,7 +20,7 @@
 ┌───────────────────────▼─────────────────────────────────────────┐
 │  API Route (app/api/identify/route.ts)                          │
 │                                                                 │
-│  Step 1: iNaturalist ─── Regional species context (50km)        │
+│  Step 1: iNaturalist ─── Regional species context (15 km)        │
 │              │                                                  │
 │  Step 2: GPT-4o Vision ─ Visual ID + regional context           │
 │              │                                                  │
@@ -45,7 +45,7 @@ The pipeline runs in strict sequence, except Steps 3a and 3b which run in parall
 **File:** `lib/inaturalist.ts`
 
 - Queries `/v1/observations/species_counts` near GPS coordinates
-- 50km radius, vertebrates only, research-grade observations
+- 15 km radius, vertebrates only, research-grade observations
 - Returns species list formatted as a "regional field guide" string
 - **Requires:** GPS latitude + longitude
 - **Skipped when:** No GPS coordinates provided

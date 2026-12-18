@@ -8,6 +8,8 @@
  * Docs: https://api.inaturalist.org/v1/docs/
  */
 
+import { reportUpstreamFailure } from './report';
+
 const INAT_BASE = 'https://api.inaturalist.org/v1';
 
 /** Vertebrate iconic taxa IDs in iNaturalist */
@@ -30,7 +32,7 @@ export interface LocalSpecies {
  * Returns a list of species names + observation counts, sorted by frequency.
  *
  * Uses the /observations/species_counts endpoint which is public and free.
- * We request a 50km radius and research-grade observations only.
+ * We request a 15 km radius and research-grade observations only.
  */
 export async function getLocalSpecies(
   latitude: number,
@@ -61,7 +63,7 @@ export async function getLocalSpecies(
     clearTimeout(timeout);
 
     if (!res.ok) {
-      console.warn(`iNaturalist API returned ${res.status}`);
+      reportUpstreamFailure('inaturalist', { status: res.status });
       return [];
     }
 
@@ -78,7 +80,7 @@ export async function getLocalSpecies(
     });
   } catch (err) {
     // Non-fatal — if iNat is down or slow, we just skip the context
-    console.warn('iNaturalist API error (non-fatal):', err);
+    reportUpstreamFailure('inaturalist', { error: err });
     return [];
   }
 }

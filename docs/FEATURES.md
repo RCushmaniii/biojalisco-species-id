@@ -39,7 +39,7 @@ BioJalisco chains four independent data sources into a single identification wor
 User Photo + GPS
        ↓
  ┌─────────────┐
- │ iNaturalist  │  Regional species filtering (50km radius)
+ │ iNaturalist  │  Regional species filtering (15 km radius)
  └──────┬──────┘
         ↓
  ┌─────────────┐

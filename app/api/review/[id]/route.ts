@@ -3,6 +3,7 @@ import { requireReviewer } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { observations } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
+import { isUuid } from '@/lib/validation';
 
 export async function PATCH(
   request: NextRequest,
@@ -11,6 +12,9 @@ export async function PATCH(
   try {
     const reviewerId = await requireReviewer();
     const { id } = await params;
+    if (!isUuid(id)) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
     const body = await request.json();
 
     const action = body.action as string;

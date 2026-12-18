@@ -9,6 +9,7 @@ import { BackLink } from "@/components/back-link";
 import { ObservationDetail } from "@/components/observation-detail";
 import { getImageUrl } from "@/lib/blob";
 import type { Observation } from "@/lib/types";
+import { isUuid } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,10 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
+
+  if (!isUuid(id)) {
+    return { title: "Observation Not Found" };
+  }
 
   if (!process.env.DATABASE_URL) {
     return { title: "Observation" };
@@ -88,7 +93,9 @@ export default async function PublicObservationPage({
   const { id } = await params;
   const { from } = await searchParams;
 
-  if (!process.env.DATABASE_URL) {
+  // A malformed id can never match a row. Without this check it reaches
+  // Postgres, the uuid comparison throws, and the visitor gets a 500.
+  if (!isUuid(id) || !process.env.DATABASE_URL) {
     notFound();
   }
 
@@ -105,6 +112,10 @@ export default async function PublicObservationPage({
   const row = rows[0];
   const observation: Observation = {
     ...row,
+    // Public page: account ids are internal and unused here, so they are
+    // blanked before the data is serialized into the HTML.
+    userId: "",
+    imageBlobPathname: null,
     imageUrl: getImageUrl(row.imageUrl),
     taxonomy: row.taxonomy as Observation["taxonomy"],
     ecology: row.ecology as Observation["ecology"],
@@ -119,7 +130,7 @@ export default async function PublicObservationPage({
     environmentNotes: row.environmentNotes,
     status: row.status as Observation["status"],
     reviewerNotes: row.reviewerNotes,
-    reviewedBy: row.reviewedBy,
+    reviewedBy: null,
     reviewedAt: row.reviewedAt,
     originalAiIdentification:
       row.originalAiIdentification as Observation["originalAiIdentification"],

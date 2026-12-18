@@ -5,4 +5,4 @@ Disallow: /dashboard
 Disallow: /identify
 Disallow: /sign-in
 
-Sitemap: https://biojalisco-species-id.vercel.app/sitemap.xml
+Sitemap: https://biojalisco.cushlabs.ai/sitemap.xml

@@ -9,6 +9,8 @@
  * Docs: https://techdocs.gbif.org/en/openapi/v1/species
  */
 
+import { reportUpstreamFailure } from './report';
+
 const GBIF_BASE = 'https://api.gbif.org/v1';
 
 export interface GBIFSpeciesMatch {
@@ -83,10 +85,18 @@ async function gbifFetch(path: string): Promise<unknown> {
       headers: { 'User-Agent': 'BioJalisco-SpeciesID/1.0 (info@cushlabs.ai)' },
     });
     clearTimeout(timeout);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // GBIF answers 404 for species with no IUCN assessment. That is data,
+      // not an outage.
+      if (res.status !== 404) {
+        reportUpstreamFailure('gbif', { status: res.status, path });
+      }
+      return null;
+    }
     return await res.json();
-  } catch {
+  } catch (error) {
     clearTimeout(timeout);
+    reportUpstreamFailure('gbif', { error, path });
     return null;
   }
 }
