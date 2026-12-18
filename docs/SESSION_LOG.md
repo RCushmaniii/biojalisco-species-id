@@ -4,6 +4,117 @@ Entries are newest-first. Each entry documents one Claude Code working session.
 
 ---
 
+## Open Items
+
+> Standing register. Not a dated entry: it is the CURRENT state of what is unfinished.
+> An item leaves this list only when it has been verified end to end.
+
+### Production rate limiting is on the in-memory fallback
+
+**High** · opened 2026-12-18 · blocks: real limits on `/api/identify` (paid OpenAI calls) and `/api/image`
+
+Upstash answers every request with "Your database has been temporarily rate-limited, please contact support@upstash.com". Not a code fault: the build from before 2026-12-18 fails the same way and the Vercel variables are unchanged since June. The database was provisioned in June as `biojalisco-ratelimit`. Limits currently hold per serverless instance only.
+
+**Next:** Robert opens the Upstash console, finds why `biojalisco-ratelimit` is throttled, clears it. Verified when https://biojalisco.cushlabs.ai/admin/workflow shows Upstash as "PING". Then delete the matching Known Issues line in `AGENTS.md`.
+
+### Sentry is installed but has no project, so production errors go nowhere
+
+**High** · opened 2026-12-18 · blocks: knowing when production breaks (the item above ran unseen for an unknown time)
+
+The SDK shipped in #53 and stays off until `NEXT_PUBLIC_SENTRY_DSN` is set. The Sentry tool could not create the project (403).
+
+**Next:** Robert creates project `biojalisco-species-id` in org `cushlabsai` (platform Next.js). A session then reads the DSN and sets `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` on Vercel. Source maps also need `SENTRY_AUTH_TOKEN`.
+
+### Spanish copy is written without accents across the app
+
+**Medium** · opened 2026-12-18 · blocks: credibility with the Mexican research audience
+
+About 130 strings ("identificacion", "Terminos", "Politica"), most in `app/faq/page.tsx` and `components/onboarding-section.tsx`.
+
+**Next:** one dedicated copy PR, es-MX with the `spanish-es-mx` skill.
+
+### Saving an observation while signed in has not been verified since the Drizzle 0.45 upgrade
+
+**Medium** · opened 2026-06-22 · blocks: confidence that the core feature works for testers
+
+Reads are verified (gallery, review queue, admin counts). The write (identify a photo, row lands as `pending`) was not exercised in June or on 2026-12-18; the signed-in checks stubbed `/api/identify` on purpose so no test photo reached production.
+
+**Next:** Robert identifies one real photo at https://biojalisco.cushlabs.ai/identify and confirms it appears at https://biojalisco.cushlabs.ai/review.
+
+### Protected species are published with exact coordinates
+
+**Medium** · opened 2026-12-18 · blocks: nothing technical; a conservation risk for NOM-059 species
+
+Gallery and detail pages show latitude and longitude to four decimals. iNaturalist obscures threatened taxa for this reason.
+
+**Next:** ask Dr. Rosas whether to obscure coordinates for protected species.
+
+### No Spanish privacy notice (aviso de privacidad)
+
+**Medium** · opened 2026-12-18 · blocks: LFPDPPP compliance before real users in Mexico
+
+**Next:** needs the controller's legal address, which is not in this repo. Then the `legal-pages` skill.
+
+### Production uses a Clerk development instance
+
+**Low while testing** · opened 2026-12-18 · blocks: onboarding real users
+
+Deliberate for now (Robert, 2026-12-18). **Next:** create a production instance on `biojalisco.cushlabs.ai` before the research team is invited. `lib/csp.ts` follows the key, so no policy change is needed.
+
+### `next dev` appends a Next.js agent-rules block to `AGENTS.md`
+
+**Low** · opened 2026-12-18 · blocks: nothing; it dirties the working tree on every dev run
+
+Written by Next 16.5.3 itself (`node_modules/next/dist/server/lib/generate-agent-files.js`). Left uncommitted on purpose.
+
+**Next:** Robert decides: commit the block, or turn the feature off.
+
+### Small standing debt
+
+**Low** · opened 2026-12-18
+
+On Vercel a non-GET request to a path that does not exist answers 200 with the not-found page. `/api/geocode` has no rate limit. Dependabot alerts 109, 111 (minimatch, dev only), 112, 113 (semver) and PRs 47, 48 wait for the monthly pass. Image URLs contain the submitter's Clerk user id.
+
+**Next:** fold into the next maintenance PR; none is urgent.
+
+---
+
+## Session: 2026-12-18
+
+### Accomplished
+
+- Six PRs merged and verified in production: #52 dependency security bumps and image proxy hardening; #53 audit batch (upload cap that ends the 413s, EncicloVida restored, Sentry SDK, blocking lint, type check and smoke test in CI, legacy-host redirect, Drizzle migration baseline, privacy processors); #54 private admin workflow diagram at `/admin/workflow` with an admin role and live service checks; #55 nonce-based Content-Security-Policy; #56 and #57 below.
+- EncicloVida had returned nothing for every species: their gateway answers 502 to `%20` in a path. Fixed with `+` (`encodeSearchTerm`). Full pipeline check 11/11.
+- #55 caused a regression that only shows on Vercel: the not-found page became dynamic and answers 200 to non-GET requests, so signed-out writes to protected routes answered 200 (no handler ran). Caught in the post-deploy check, fixed in #56 with an explicit JSON 404 from `middleware.ts`. `next start` cannot reproduce it.
+- The admin page found, on its first production run, that Upstash is refusing the rate-limit database. The client masked the reason as `c.map is not a function`. #57 turns auto-pipelining off so the real reason is logged, reports it to Sentry once per instance, and shows it on the admin page.
+- Signed-in pages verified in production with a throwaway Clerk member (created and deleted in each run; member count back to 2).
+
+### Decisions Made
+
+- Script policy is nonce-only, so every page renders on demand. Never mark a page `force-static`.
+- Signed-out requests to protected API routes are answered by the middleware itself (404 JSON), not left to Clerk's rewrite to the not-found page.
+- `middleware.ts` keeps its name: under `proxy.ts` signed-out API calls get a 307.
+- The limiter key is cut from failure messages before logging (it is a member id or an IP address).
+
+### Immediate Next Steps
+
+Ordered by the operating ladder; cost exposure on a paid API puts the first item on top.
+
+- [ ] Clear the Upstash throttle on `biojalisco-ratelimit` (Open Items, first entry).
+- [ ] Create the Sentry project, then set the DSN on Vercel.
+- [ ] Identify one real photo signed in and confirm it lands in the review queue.
+- [ ] Spanish accents copy PR.
+
+### Technical Debt
+
+- See Open Items. About 15 Vercel deployments were used this session.
+
+### Open Questions / Blockers
+
+- Why Upstash throttled a low-traffic database. Only the Upstash console can say.
+
+---
+
 ## Session: 2026-06-22
 
 ### Accomplished
