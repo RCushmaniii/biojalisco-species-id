@@ -9,22 +9,6 @@ Entries are newest-first. Each entry documents one Claude Code working session.
 > Standing register. Not a dated entry: it is the CURRENT state of what is unfinished.
 > An item leaves this list only when it has been verified end to end.
 
-### Production rate limiting is on the in-memory fallback
-
-**High** · opened 2026-12-18 · blocks: real limits on `/api/identify` (paid OpenAI calls) and `/api/image`
-
-Upstash answers every request with "Your database has been temporarily rate-limited, please contact support@upstash.com". Not a code fault: the build from before 2026-12-18 fails the same way and the Vercel variables are unchanged since June. The database was provisioned in June as `biojalisco-ratelimit`. Limits currently hold per serverless instance only.
-
-**Next:** Robert opens the Upstash console, finds why `biojalisco-ratelimit` is throttled, clears it. Verified when https://biojalisco.cushlabs.ai/admin/workflow shows Upstash as "PING". Then delete the matching Known Issues line in `AGENTS.md`.
-
-### Sentry is installed but has no project, so production errors go nowhere
-
-**High** · opened 2026-12-18 · blocks: knowing when production breaks (the item above ran unseen for an unknown time)
-
-The SDK shipped in #53 and stays off until `NEXT_PUBLIC_SENTRY_DSN` is set. The Sentry tool could not create the project (403).
-
-**Next:** Robert creates project `biojalisco-species-id` in org `cushlabsai` (platform Next.js). A session then reads the DSN and sets `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` on Vercel. Source maps also need `SENTRY_AUTH_TOKEN`.
-
 ### Spanish copy is written without accents across the app
 
 **Medium** · opened 2026-12-18 · blocks: credibility with the Mexican research audience
@@ -69,6 +53,14 @@ Written by Next 16.5.3 itself (`node_modules/next/dist/server/lib/generate-agent
 
 **Next:** Robert decides: commit the block, or turn the feature off.
 
+### The Upstash database is no longer used and is still provisioned
+
+**Low** · opened 2026-12-18 · blocks: nothing; it costs nothing while idle and will hibernate again after 60 days
+
+Rate limiting moved to Neon in #58. The Vercel Marketplace store `biojalisco-ratelimit` and its five variables (`KV_REST_API_URL`, `KV_REST_API_TOKEN`, `KV_REST_API_READ_ONLY_TOKEN`, `KV_URL`, `REDIS_URL`) are read by nothing.
+
+**Next:** Robert says "delete the Upstash database" and a session removes the store, or he removes it at https://vercel.com/rcushmaniii-projects/biojalisco-species-id/stores.
+
 ### Small standing debt
 
 **Low** · opened 2026-12-18
@@ -76,6 +68,37 @@ Written by Next 16.5.3 itself (`node_modules/next/dist/server/lib/generate-agent
 On Vercel a non-GET request to a path that does not exist answers 200 with the not-found page. `/api/geocode` has no rate limit. Dependabot alerts 109, 111 (minimatch, dev only), 112, 113 (semver) and PRs 47, 48 wait for the monthly pass. Image URLs contain the submitter's Clerk user id.
 
 **Next:** fold into the next maintenance PR; none is urgent.
+
+---
+
+## Session: 2026-12-18 (afternoon)
+
+### Accomplished
+
+- Found why the limiter had no store: Upstash hibernates a paid database after 60 days without a request, and did so on 2026-12-07. Vercel's record of the store carried the notice; reactivated it in the Upstash console.
+- Sentry is live. Robert created the project; the DSN and a build-time auth token are on Vercel (Production and Preview). A real server error from a preview build arrived with no user id or IP address, and after the token, with a readable frame and source line. Production sends server, edge and browser events with no policy violations.
+- #58: rate-limit counters moved from Upstash into Neon (`rate_limits` table, migration `0001`). One SQL statement per check, sliding window, hashed keys, expired rows swept in the same statement, 2-second timeout with the same reported in-memory fallback. Both Upstash packages removed; privacy page and diagram updated.
+- Verified in production: 320 requests in 12 seconds across instances were counted to exactly 300 and then refused with `Retry-After`; `/admin/workflow` shows 11 of 11 with "Neon · 3 active counters".
+
+### Decisions Made
+
+- No keep-alive ping for an idle vendor: one less vendor instead (Robert). Counters live in the database the app already cannot run without.
+- The Sentry wizard was not run: the SDK was already wired by hand with privacy settings the wizard would overwrite.
+
+### Immediate Next Steps
+
+- [ ] Identify one real photo signed in and confirm it lands in the review queue (Open Items).
+- [ ] Decide whether to delete the unused Upstash store (Open Items).
+- [ ] Spanish accents copy PR.
+
+### Technical Debt
+
+- A Drizzle query runs every time it is awaited. A wrapper that touched one twice double-counted every request; the limiter check against the real database caught it before merge. The reason is recorded in `lib/rate-limit.ts`.
+- The limiter has no automated test in CI; the check script that proved it lives outside the repo.
+
+### Open Questions / Blockers
+
+- None.
 
 ---
 
@@ -100,8 +123,8 @@ On Vercel a non-GET request to a path that does not exist answers 200 with the n
 
 Ordered by the operating ladder; cost exposure on a paid API puts the first item on top.
 
-- [ ] Clear the Upstash throttle on `biojalisco-ratelimit` (Open Items, first entry).
-- [ ] Create the Sentry project, then set the DSN on Vercel.
+- [x] Clear the Upstash throttle on `biojalisco-ratelimit`. Done the same afternoon; then replaced by Neon in #58.
+- [x] Create the Sentry project, then set the DSN on Vercel. Done the same afternoon.
 - [ ] Identify one real photo signed in and confirm it lands in the review queue.
 - [ ] Spanish accents copy PR.
 
