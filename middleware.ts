@@ -71,18 +71,56 @@ function continueWithCsp(request: NextRequest): NextResponse {
   return response;
 }
 
+/**
+ * The answer to a signed-out request for a protected API route, or a
+ * signed-out write to any protected route: a plain 404, made here.
+ *
+ * Why not leave it to auth.protect(): protect() does not answer 404 itself.
+ * It rewrites the request to a path that does not exist and lets the
+ * not-found page supply the status. Since the nonce policy (lib/csp.ts) the
+ * not-found page is rendered on demand, and on Vercel a non-GET request that
+ * lands on it answers 200. Measured in production 2026-12-18, right after the
+ * policy shipped: signed-out POST /api/identify, DELETE /api/observations/<id>
+ * and PATCH /api/review/<id> all answered 200 with the not-found HTML. No
+ * handler ran, but a client saw "success". `next start` answers 404 for the
+ * same requests, so this cannot be reproduced or tested locally: after
+ * touching this file, check those three requests against production.
+ *
+ * 404 rather than 401, to keep what protect() intended: a signed-out caller
+ * is not told which routes exist.
+ */
+function signedOutNotFound(): NextResponse {
+  return NextResponse.json(
+    { error: "Not found" },
+    {
+      status: 404,
+      headers: {
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": LOCKED_DOWN_CSP,
+      },
+    },
+  );
+}
+
+const isRead = (method: string) => method === "GET" || method === "HEAD";
+
 const withClerk = clerkMiddleware(async (auth, request) => {
   if (isProtectedRoute(request)) {
+    const isApi = request.nextUrl.pathname.startsWith("/api/");
+    if ((isApi || !isRead(request.method)) && !(await auth()).userId) {
+      return signedOutNotFound();
+    }
+    // Pages: protect() redirects a signed-out navigation to the sign-in page
+    // and sends any other signed-out read to the not-found page (404).
     await auth.protect();
   }
   return continueWithCsp(request);
 });
 
 /**
- * auth.protect() answers a signed-out request itself (redirect or 404) and
- * never reaches continueWithCsp, so that answer would go out with no policy
- * at all. It gets the locked-down one instead. Adding a header is all this
- * wrapper does: the status codes described above are Clerk's, untouched.
+ * auth.protect() answers a signed-out request itself and never reaches
+ * continueWithCsp, so that answer would go out with no policy at all. It gets
+ * the locked-down one instead. Adding a header is all this wrapper does.
  */
 async function protectedWithCsp(request: NextRequest, event: NextFetchEvent) {
   const response = await withClerk(request, event);
