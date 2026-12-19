@@ -5,6 +5,7 @@ import { observations } from '@/lib/db/schema';
 import { eq, asc, sql } from 'drizzle-orm';
 import { getImageUrl } from '@/lib/blob';
 import { ReviewQueue } from '@/components/review-queue';
+import { T } from '@/components/t';
 import type { Observation } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -52,6 +53,8 @@ export default async function ReviewPage() {
     gpsSource: r.gpsSource as Observation['gpsSource'],
     elevation: r.elevation,
     environmentNotes: r.environmentNotes,
+    gbif: r.gbif as Observation['gbif'],
+    enciclovida: r.enciclovida as Observation['enciclovida'],
     status: r.status as Observation['status'],
     reviewerNotes: r.reviewerNotes,
     reviewedBy: r.reviewedBy,
@@ -67,10 +70,13 @@ export default async function ReviewPage() {
     <>
       <div className="header">
         <h1>
-          <span className="accent">Review</span> Queue
+          <span className="accent"><T en="Review" es="Lista de" /></span> <T en="Queue" es="revisión" />
         </h1>
         <p>
-          {totalPending} {totalPending === 1 ? 'observation' : 'observations'} awaiting review
+          {totalPending}{' '}
+          {totalPending === 1
+            ? <T en="observation awaiting review" es="observación en espera de revisión" />
+            : <T en="observations awaiting review" es="observaciones en espera de revisión" />}
         </p>
       </div>
 

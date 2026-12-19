@@ -47,7 +47,11 @@ export async function PATCH(
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
     const { userId, isReviewer } = await getAuthUserWithRole();
-    const body = await request.json();
+    // A body that is not JSON is the caller's mistake, not a server error.
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
 
     // Build update object from allowed fields
     const updates: Record<string, unknown> = {};

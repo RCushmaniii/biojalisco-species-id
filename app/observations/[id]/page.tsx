@@ -7,6 +7,7 @@ import { PublicNav } from "@/components/public-nav";
 import { SiteFooter } from "@/components/site-footer";
 import { BackLink } from "@/components/back-link";
 import { ObservationDetail } from "@/components/observation-detail";
+import { getOptionalViewer } from "@/lib/auth";
 import { getImageUrl } from "@/lib/blob";
 import type { Observation } from "@/lib/types";
 import { isUuid } from "@/lib/validation";
@@ -40,8 +41,10 @@ export async function generateMetadata({
       .where(and(eq(observations.id, id), eq(observations.status, "approved")))
       .limit(1);
 
+    // Missing and not-yet-published look the same from outside: the title
+    // must not reveal that an unpublished observation exists.
     if (rows.length === 0) {
-      return { title: "Observation Not Found" };
+      return { title: "Observation", robots: { index: false } };
     }
 
     const row = rows[0];
@@ -102,7 +105,7 @@ export default async function PublicObservationPage({
   const rows = await db
     .select()
     .from(observations)
-    .where(and(eq(observations.id, id), eq(observations.status, "approved")))
+    .where(eq(observations.id, id))
     .limit(1);
 
   if (rows.length === 0) {
@@ -110,6 +113,20 @@ export default async function PublicObservationPage({
   }
 
   const row = rows[0];
+
+  // Published observations are public. One that is pending or rejected is
+  // shown only to the member who submitted it and to reviewers; everyone
+  // else gets the same not-found page as for an id that does not exist.
+  // Until 2026-12-18 this page served approved rows only, so the dashboard
+  // card for a member's own new observation led to "Page Not Found" and a
+  // rejected one never showed its reason.
+  const viewer = await getOptionalViewer();
+  const isOwner = viewer !== null && viewer.userId === row.userId;
+  const isReviewer = viewer?.isReviewer === true;
+
+  if (row.status !== "approved" && !isOwner && !isReviewer) {
+    notFound();
+  }
   const observation: Observation = {
     ...row,
     // Public page: account ids are internal and unused here, so they are
@@ -128,8 +145,11 @@ export default async function PublicObservationPage({
     gpsSource: row.gpsSource as Observation["gpsSource"],
     elevation: row.elevation,
     environmentNotes: row.environmentNotes,
+    gbif: row.gbif as Observation["gbif"],
+    enciclovida: row.enciclovida as Observation["enciclovida"],
     status: row.status as Observation["status"],
-    reviewerNotes: row.reviewerNotes,
+    // A reviewer's note is for the member and the reviewers, not the public.
+    reviewerNotes: isOwner || isReviewer ? row.reviewerNotes : null,
     reviewedBy: null,
     reviewedAt: row.reviewedAt,
     originalAiIdentification:
@@ -145,7 +165,10 @@ export default async function PublicObservationPage({
       <div style={{ width: "100%", maxWidth: "520px", padding: "0 1.25rem" }}>
         <BackLink from={from} />
       </div>
-      <ObservationDetail observation={observation} />
+      <ObservationDetail
+        observation={observation}
+        viewer={viewer ? { isOwner, isReviewer } : undefined}
+      />
 
       <SiteFooter />
     </>

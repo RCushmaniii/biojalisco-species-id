@@ -56,9 +56,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
+    // A body that is not JSON is the caller's mistake, not a server error.
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: "Request body must be a JSON object" },
+        { status: 400 },
+      );
+    }
 
-    let imageData: string = body.image_data || "";
+    let imageData: string =
+      typeof body.image_data === "string" ? body.image_data : "";
     if (!imageData) {
       return NextResponse.json({ error: "No image provided" }, { status: 400 });
     }
@@ -98,8 +106,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const latitude: number | null = body.latitude ?? null;
-    const longitude: number | null = body.longitude ?? null;
+    // Coordinates come from the client. Anything that is not a real point
+    // on Earth is dropped, not passed on to four outside services and stored.
+    const inRange = (v: unknown, limit: number): v is number =>
+      typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= limit;
+    const hasPoint = inRange(body.latitude, 90) && inRange(body.longitude, 180);
+    const latitude: number | null = hasPoint ? body.latitude : null;
+    const longitude: number | null = hasPoint ? body.longitude : null;
 
     // GPS provenance tracking
     const gpsSource: string | null = body.gps_source ?? null;
@@ -297,6 +310,8 @@ export async function POST(request: NextRequest) {
           gpsSource,
           elevation,
           environmentNotes,
+          gbif: gbifData,
+          enciclovida: evData,
           status: "pending",
         });
       } catch (persistError) {
@@ -329,6 +344,9 @@ export async function POST(request: NextRequest) {
       ...(environmentNotes ? { environmentNotes } : {}),
       ...(gpsSource ? { gpsSource } : {}),
       ...(id ? { id, imageUrl } : {}),
+      // Present only when saving was attempted, so the page can tell the
+      // member when an identification worked and the save did not.
+      ...(userId && hasDb && hasBlob ? { saved: id !== null } : {}),
     });
   } catch (error) {
     console.error(

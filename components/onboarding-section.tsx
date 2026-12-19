@@ -83,6 +83,27 @@ export function OnboardingSection() {
         <p className="onboarding-tagline">
           {t('Species Identifier', 'Identificador de Especies')}
         </p>
+        <p className="onboarding-lede">
+          {t(
+            'Photograph a wild animal in Jalisco and get an AI identification checked against GBIF and CONABIO.',
+            'Fotografía un animal silvestre en Jalisco y obtén una identificación por IA cotejada con GBIF y CONABIO.'
+          )}
+        </p>
+        <div className="onboarding-hero-actions">
+          <Link href="/identify" className="btn btn-primary hero-btn">
+            <CameraIcon />
+            {t('Start Identifying', 'Comenzar a identificar')}
+          </Link>
+          <Link href="/observations" className="btn hero-btn">
+            {t('Browse the gallery', 'Ver la galería')}
+          </Link>
+        </div>
+        <p className="onboarding-access">
+          {t(
+            'Identifying is open to invited members of the research team. The gallery is open to everyone.',
+            'La identificación está abierta a miembros invitados del equipo de investigación. La galería está abierta a todo el público.'
+          )}
+        </p>
       </div>
 
       <div className="onboarding-section">

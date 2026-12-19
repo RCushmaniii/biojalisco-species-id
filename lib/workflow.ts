@@ -606,8 +606,8 @@ export const WORKFLOW: WorkflowStage[] = [
           es: "Una fila en la tabla de observaciones contiene todo: la identificación, el enriquecimiento, la ubicación y las notas de campo. Toda fila nueva empieza como pendiente.",
         },
         onFail: {
-          en: "The member still receives the identification, but the observation is not saved and gets no id.",
-          es: "El miembro recibe la identificación, pero la observación no se guarda y no recibe id.",
+          en: "The member still receives the identification, but the observation is not saved and gets no id. The page says so, so the member does not assume it was kept.",
+          es: "El miembro recibe la identificación, pero la observación no se guarda y no recibe id. La página lo indica, para que el miembro no suponga que se conservó.",
         },
         code: ["lib/db/schema.ts", "app/api/identify/route.ts"],
       },
@@ -679,8 +679,12 @@ export const WORKFLOW: WorkflowStage[] = [
         meta: { en: "Published as identified", es: "Se publica tal cual" },
         where: "people",
         what: {
-          en: "The reviewer agrees with the identification. The observation becomes approved and public.",
-          es: "El revisor está de acuerdo con la identificación. La observación pasa a aprobada y se hace pública.",
+          en: "The reviewer agrees with the identification. The queue shows the names and both descriptions that will be published and asks for confirmation; then the observation becomes approved and public. A reviewer can take a published observation down again from its page, which sends it back to the queue.",
+          es: "El revisor está de acuerdo con la identificación. La lista muestra los nombres y las dos descripciones que se publicarán y pide confirmación; después la observación pasa a aprobada y se hace pública. Un revisor puede retirar una observación publicada desde su página, lo que la regresa a la lista.",
+        },
+        onFail: {
+          en: "If another reviewer has already decided, the action is refused with a 409 and nothing changes.",
+          es: "Si otro revisor ya tomó la decisión, la acción se rechaza con un 409 y nada cambia.",
         },
         code: ["app/api/review/[id]/route.ts"],
       },
@@ -694,8 +698,8 @@ export const WORKFLOW: WorkflowStage[] = [
         },
         where: "people",
         what: {
-          en: "The reviewer fixes the common name, the Spanish name, the scientific name or the breed. Before anything is overwritten, the AI's original answer is copied aside, once, so the correction can always be compared with it.",
-          es: "El revisor corrige el nombre común, el nombre en español, el nombre científico o la raza. Antes de sobrescribir, la respuesta original de la IA se copia aparte, una sola vez, para que la corrección siempre pueda compararse con ella.",
+          en: "The reviewer fixes the common name, the Spanish name, the scientific name or the breed. Before anything is overwritten, the AI's original answer is copied aside, once, so the correction can always be compared with it. When the species itself changes, the public page shows the reviewer's names and leaves out the AI's description and ecology, which were written about a different animal.",
+          es: "El revisor corrige el nombre común, el nombre en español, el nombre científico o la raza. Antes de sobrescribir, la respuesta original de la IA se copia aparte, una sola vez, para que la corrección siempre pueda compararse con ella. Cuando cambia la especie, la página pública muestra los nombres del revisor y omite la descripción y la ecología de la IA, que se escribieron sobre otro animal.",
         },
         code: ["app/api/review/[id]/route.ts", "docs/APPROVAL-WORKFLOW.md"],
       },
@@ -707,8 +711,8 @@ export const WORKFLOW: WorkflowStage[] = [
         where: "people",
         terminal: true,
         what: {
-          en: "The observation is marked rejected and never reaches the gallery. The reviewer has to say why.",
-          es: "La observación se marca como rechazada y nunca llega a la galería. El revisor debe explicar el motivo.",
+          en: "The observation is marked rejected and never reaches the gallery. The reviewer has to say why, and the member reads that reason on their own observation page.",
+          es: "La observación se marca como rechazada y nunca llega a la galería. El revisor debe explicar el motivo, y el miembro lo lee en la página de su propia observación.",
         },
         onFail: {
           en: "A rejection without notes is refused with a 400.",
@@ -733,8 +737,8 @@ export const WORKFLOW: WorkflowStage[] = [
         meta: same("/observations"),
         where: "server",
         what: {
-          en: "The gallery and each observation page read approved rows only. Anyone can open them without an account. They show the photo, the identification, the place and coordinates, the elevation, the date and camera, and the field notes, but never who submitted it.",
-          es: "La galería y la página de cada observación leen solo las filas aprobadas. Cualquier persona puede abrirlas sin cuenta. Muestran la foto, la identificación, el lugar y las coordenadas, la elevación, la fecha y la cámara, y las notas de campo, pero nunca quién la envió.",
+          en: "The gallery reads approved rows only, and anyone can open an approved observation without an account. One that is pending or rejected opens only for the member who submitted it and for reviewers; everyone else gets the same not-found page as for an id that does not exist. They show the photo, the identification, the place and coordinates, the elevation, the date and camera, and the field notes, but never who submitted it.",
+          es: "La galería lee solo las filas aprobadas, y cualquier persona puede abrir una observación aprobada sin cuenta. Una pendiente o rechazada solo se abre para el miembro que la envió y para los revisores; los demás reciben la misma página de no encontrado que para un id inexistente. Muestran la foto, la identificación, el lugar y las coordenadas, la elevación, la fecha y la cámara, y las notas de campo, pero nunca quién la envió.",
         },
         onFail: {
           en: "Open decision: coordinates are published to four decimals, including for protected species.",

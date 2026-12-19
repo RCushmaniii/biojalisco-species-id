@@ -29,6 +29,10 @@ export const observations = pgTable('observations', {
   gpsSource: text('gps_source'),
   elevation: integer('elevation'),
   environmentNotes: text('environment_notes'),
+  // Enrichment as returned at identification time, so a saved observation can
+  // still show what an outside source confirmed. Null on older rows.
+  gbif: jsonb('gbif'),
+  enciclovida: jsonb('enciclovida'),
   // Approval workflow
   status: text('status').default('pending').notNull(),
   reviewerNotes: text('reviewer_notes'),

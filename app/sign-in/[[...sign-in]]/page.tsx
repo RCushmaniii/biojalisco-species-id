@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { SignIn } from "@clerk/nextjs";
 import { hasClerkKey } from "@/lib/clerk-config";
+import {
+  SignInIntro,
+  SignInFooterLinks,
+} from "@/components/sign-in-intro";
 
 export default function SignInPage() {
   // Without a Clerk key there is no provider, and <SignIn> throws outside one.
@@ -30,7 +34,7 @@ export default function SignInPage() {
       <h1>
         <span className="accent">Bio</span>Jalisco
       </h1>
-      <p className="subtitle">Species Identifier</p>
+      <SignInIntro />
       <SignIn
         forceRedirectUrl="/dashboard"
         appearance={{
@@ -108,6 +112,7 @@ export default function SignInPage() {
           },
         }}
       />
+      <SignInFooterLinks />
     </div>
   );
 }

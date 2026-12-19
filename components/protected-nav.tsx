@@ -68,7 +68,7 @@ export function ProtectedNav() {
         aria-hidden="true"
       />
 
-      <div className={`nav-drawer ${drawerOpen ? 'open' : ''}`} role="dialog" aria-modal="true" aria-label="Navigation menu">
+      <div className={`nav-drawer ${drawerOpen ? 'open' : ''}`} inert={!drawerOpen} role="dialog" aria-modal="true" aria-label="Navigation menu">
         <div className="nav-drawer-header">
           <NavBrand />
           <button className="nav-drawer-close" onClick={closeDrawer} aria-label="Close menu">

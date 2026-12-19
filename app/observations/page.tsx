@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { observations } from "@/lib/db/schema";
 import { desc, eq, sql } from "drizzle-orm";
 import { PublicNav } from "@/components/public-nav";
+import { T } from "@/components/t";
 import { SiteFooter } from "@/components/site-footer";
 import { GalleryGrid } from "@/components/gallery-lightbox";
 import type { GalleryItem } from "@/components/gallery-lightbox";
@@ -68,6 +69,8 @@ export default async function ObservationsPage() {
         gpsSource: r.gpsSource as Observation["gpsSource"],
         elevation: r.elevation,
         environmentNotes: r.environmentNotes,
+        gbif: r.gbif as Observation["gbif"],
+        enciclovida: r.enciclovida as Observation["enciclovida"],
         status: r.status as Observation["status"],
         reviewerNotes: r.reviewerNotes,
         reviewedBy: null,
@@ -98,12 +101,19 @@ export default async function ObservationsPage() {
       <div className="observations-page">
         <div className="header">
           <h1>
-            <span className="accent">Community</span> Observations
+            <span className="accent">
+              <T en="Community" es="Observaciones" />
+            </span>{" "}
+            <T en="Observations" es="de la comunidad" />
           </h1>
           {dbAvailable && (
             <p className="header-subtitle">
-              {obs.length} {obs.length === 1 ? "observation" : "observations"}{" "}
-              recorded
+              {obs.length}{" "}
+              {obs.length === 1 ? (
+                <T en="observation recorded" es="observación registrada" />
+              ) : (
+                <T en="observations recorded" es="observaciones registradas" />
+              )}
             </p>
           )}
         </div>
@@ -111,22 +121,28 @@ export default async function ObservationsPage() {
         {!dbAvailable ? (
           <div className="dashboard-empty">
             <div className="dashboard-empty-card">
-              <h2>Coming Soon</h2>
+              <h2>
+                <T en="Coming Soon" es="Próximamente" />
+              </h2>
               <p>
-                The community observations feed is not yet available. Once the
-                database is configured, all species identifications will appear
-                here for the research community to browse.
+                <T
+                  en="The community observations feed is not yet available. Once the database is configured, all species identifications will appear here for the research community to browse."
+                  es="La galería de observaciones de la comunidad aún no está disponible. Cuando la base de datos esté configurada, todas las identificaciones aparecerán aquí para que la comunidad de investigación las consulte."
+                />
               </p>
             </div>
           </div>
         ) : obs.length === 0 ? (
           <div className="dashboard-empty">
             <div className="dashboard-empty-card">
-              <h2>No Observations Yet</h2>
+              <h2>
+                <T en="No Observations Yet" es="Aún no hay observaciones" />
+              </h2>
               <p>
-                No species have been identified yet. Once researchers begin
-                submitting observations, they will appear here for the community
-                to explore.
+                <T
+                  en="No observations have been published yet. Once researchers submit them and a reviewer approves them, they will appear here."
+                  es="Todavía no se ha publicado ninguna observación. Cuando el equipo las envíe y un revisor las apruebe, aparecerán aquí."
+                />
               </p>
             </div>
           </div>

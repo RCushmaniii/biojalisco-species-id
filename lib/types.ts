@@ -139,6 +139,10 @@ export interface Observation {
   gpsSource: GpsSource;
   elevation: number | null;
   environmentNotes: string | null;
+  // What GBIF and EncicloVida returned at identification time. Absent on
+  // observations saved before 2026-12-18, when this was shown once and lost.
+  gbif?: GBIFData | null;
+  enciclovida?: EncicloVidaData | null;
   status: ObservationStatus;
   reviewerNotes: string | null;
   reviewedBy: string | null;

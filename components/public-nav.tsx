@@ -115,6 +115,9 @@ export function PublicNav() {
       {/* Mobile drawer */}
       <div
         className={`nav-drawer ${drawerOpen ? "open" : ""}`}
+        // Off screen is not out of reach: without `inert` the closed menu
+        // still took eight Tab stops.
+        inert={!drawerOpen}
         role="dialog"
         aria-modal="true"
         aria-label="Navigation menu"
