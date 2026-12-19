@@ -3,6 +3,7 @@ import { observations } from "@/lib/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { ObservationList } from "@/components/observation-list";
+import { T } from "@/components/t";
 import { DashboardStats } from "@/components/dashboard-stats";
 import { ContributionBanner } from "@/components/contribution-banner";
 import Link from "next/link";
@@ -61,6 +62,8 @@ export default async function DashboardPage() {
     gpsSource: r.gpsSource as Observation["gpsSource"],
     elevation: r.elevation,
     environmentNotes: r.environmentNotes,
+    gbif: r.gbif as Observation["gbif"],
+    enciclovida: r.enciclovida as Observation["enciclovida"],
     status: r.status as Observation["status"],
     reviewerNotes: r.reviewerNotes,
     reviewedBy: r.reviewedBy,
@@ -85,7 +88,10 @@ export default async function DashboardPage() {
     <>
       <div className="header">
         <h1>
-          <span className="accent">Your</span> Dashboard
+          <span className="accent">
+            <T en="Your" es="Tu" />
+          </span>{" "}
+          <T en="Dashboard" es="panel" />
         </h1>
       </div>
 
@@ -105,7 +111,7 @@ export default async function DashboardPage() {
             <div className="dashboard-cta">
               <Link href="/identify" className="btn btn-primary hero-btn">
                 <CameraIcon />
-                Identify Another
+                <T en="Identify Another" es="Identificar otra" />
               </Link>
             </div>
             <ObservationList observations={obs} from="dashboard" />
@@ -122,28 +128,52 @@ function DashboardEmpty() {
   return (
     <div className="dashboard-empty">
       <div className="dashboard-empty-card">
-        <h2>Ready to Start</h2>
+        <h2>
+          <T en="Ready to Start" es="Todo listo para empezar" />
+        </h2>
         <p>
-          Your observation log is empty. Head out into the field, snap a photo
-          of any vertebrate animal, and BioJalisco will identify it — verified
-          against GBIF, iNaturalist, and CONABIO databases.
+          <T
+            en="Your observation log is empty. Head out into the field, snap a photo of any vertebrate animal, and BioJalisco will identify it and check the name against GBIF and CONABIO."
+            es="Tu registro de observaciones está vacío. Sal al campo, toma una foto de cualquier animal vertebrado y BioJalisco lo identificará y cotejará el nombre con GBIF y CONABIO."
+          />
         </p>
         <Link href="/identify" className="btn btn-primary hero-btn">
           <CameraIcon />
-          Make Your First Identification
+          <T
+            en="Make Your First Identification"
+            es="Haz tu primera identificación"
+          />
         </Link>
       </div>
       <div className="dashboard-empty-tips">
-        <h3>Tips for Best Results</h3>
+        <h3>
+          <T en="Tips for Best Results" es="Consejos para mejores resultados" />
+        </h3>
         <ul>
           <li>
-            Photograph the animal clearly — the closer and sharper, the better
+            <T
+              en="Photograph the animal clearly — the closer and sharper, the better"
+              es="Fotografía al animal con claridad — entre más cerca y más nítido, mejor"
+            />
           </li>
-          <li>Include the full body when possible, not just a partial view</li>
           <li>
-            Natural lighting works best — avoid heavy shadows or flash glare
+            <T
+              en="Include the full body when possible, not just a partial view"
+              es="Incluye el cuerpo completo cuando sea posible, no solo una parte"
+            />
           </li>
-          <li>Enable location services for automatic geotagging</li>
+          <li>
+            <T
+              en="Natural lighting works best — avoid heavy shadows or flash glare"
+              es="La luz natural funciona mejor — evita sombras fuertes o el reflejo del flash"
+            />
+          </li>
+          <li>
+            <T
+              en="Enable location services for automatic geotagging"
+              es="Activa la ubicación para registrar el lugar automáticamente"
+            />
+          </li>
         </ul>
       </div>
     </div>

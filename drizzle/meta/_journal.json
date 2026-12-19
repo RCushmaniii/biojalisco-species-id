@@ -15,6 +15,13 @@
       "when": 1797623170317,
       "tag": "0001_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797645450788,
+      "tag": "0002_yielding_grey_gargoyle",
+      "breakpoints": true
     }
   ]
 }

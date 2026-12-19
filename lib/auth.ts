@@ -58,6 +58,19 @@ export async function getAuthUserWithRole(): Promise<AuthUser> {
   }
 }
 
+/**
+ * Who is looking at a public page, or null for a visitor who is not signed
+ * in. Never throws: a public page must render for everyone, and treats "could
+ * not tell" as "not signed in".
+ */
+export async function getOptionalViewer(): Promise<AuthUser | null> {
+  try {
+    return await getAuthUserWithRole();
+  } catch {
+    return null;
+  }
+}
+
 export async function requireReviewer(): Promise<string> {
   const { userId, isReviewer } = await getAuthUserWithRole();
   if (!isReviewer) throw new Error("Forbidden");

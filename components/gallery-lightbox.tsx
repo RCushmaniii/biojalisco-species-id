@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { useLanguage } from '@/hooks/use-language';
 
 export interface GalleryItem {
@@ -57,8 +58,18 @@ export function GalleryGrid({ items }: GalleryGridProps) {
   const { lang, t } = useLanguage();
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  const openLightbox = (index: number) => setLightboxIndex(index);
-  const closeLightbox = useCallback(() => setLightboxIndex(null), []);
+  // The cell that opened the lightbox, so focus can go back to it on close.
+  // Without this a keyboard user is dropped at the top of the page.
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  const openLightbox = (index: number) => {
+    openerRef.current = document.activeElement as HTMLElement | null;
+    setLightboxIndex(index);
+  };
+  const closeLightbox = useCallback(() => {
+    setLightboxIndex(null);
+    openerRef.current?.focus();
+  }, []);
 
   const goNext = useCallback(() => {
     if (lightboxIndex === null) return;
@@ -96,12 +107,12 @@ export function GalleryGrid({ items }: GalleryGridProps) {
               key={obs.id}
               className={`gallery-cell ${obs.imageOrientation === 'portrait' ? 'gallery-cell-tall' : ''}`}
               onClick={() => openLightbox(i)}
-              aria-label={`${t('View', 'Ver')} ${displayName || t('observation', 'observacion')}`}
+              aria-label={`${t('View', 'Ver')} ${displayName || t('observation', 'observación')}`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={obs.imageUrl}
-                alt={displayName || t('Observation', 'Observacion')}
+                alt={displayName || t('Observation', 'Observación')}
                 className="gallery-cell-image"
                 loading="lazy"
               />
@@ -184,16 +195,10 @@ function Lightbox({
     backdropRef.current?.focus();
   }, []);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') onClose();
-    if (e.key === 'ArrowRight') onNext();
-    if (e.key === 'ArrowLeft') onPrev();
-  };
-
   const stop = (e: React.MouseEvent) => e.stopPropagation();
 
   return (
-    <div ref={backdropRef} className="lightbox-backdrop" onClick={onClose} onKeyDown={handleKeyDown} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('Image viewer', 'Visor de imagen')}>
+    <div ref={backdropRef} className="lightbox-backdrop" onClick={onClose} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('Image viewer', 'Visor de imagen')}>
       <div className="lightbox-content">
         {/* Close button */}
         <button className="lightbox-close" onClick={onClose} aria-label={t('Close', 'Cerrar')}>
@@ -223,7 +228,7 @@ function Lightbox({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={obs.imageUrl}
-            alt={displayName || t('Observation', 'Observacion')}
+            alt={displayName || t('Observation', 'Observación')}
             className="lightbox-image"
           />
         </div>
@@ -259,6 +264,10 @@ function Lightbox({
           {displayDesc && (
             <p className="lightbox-description">{displayDesc}</p>
           )}
+
+          <Link href={`/observations/${obs.id}`} className="lightbox-record-link">
+            {t('View the full record', 'Ver el registro completo')} →
+          </Link>
 
           <div className="lightbox-counter">
             {index + 1} / {observations.length}

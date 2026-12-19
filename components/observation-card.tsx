@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useLanguage } from "@/hooks/use-language";
 import type { Observation } from "@/lib/types";
 
 function confColor(conf: number | null): string {
@@ -9,8 +12,12 @@ function confColor(conf: number | null): string {
 }
 
 function StatusBadge({ status }: { status: string }) {
+  const { t } = useLanguage();
   if (status === "approved") return null; // Don't clutter approved items
-  const label = status === "pending" ? "Pending Review" : "Rejected";
+  const label =
+    status === "pending"
+      ? t("Pending review", "En revisión")
+      : t("Not published", "No publicada");
   const className =
     status === "pending"
       ? "status-badge status-pending"
@@ -25,30 +32,37 @@ export function ObservationCard({
   observation: Observation;
   from?: string;
 }) {
+  const { t, lang } = useLanguage();
   const href = from
     ? `/observations/${observation.id}?from=${encodeURIComponent(from)}`
     : `/observations/${observation.id}`;
-  const date = new Date(observation.createdAt).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  const date = new Date(observation.createdAt).toLocaleDateString(
+    lang === "es" ? "es-MX" : "en-US",
+    { month: "short", day: "numeric", year: "numeric" },
+  );
+  const name =
+    (lang === "es"
+      ? observation.nombreComun || observation.commonName
+      : observation.commonName) ||
+    (observation.error
+      ? t("Not identified", "Sin identificar")
+      : t("Unknown", "Desconocida"));
 
   return (
     <Link href={href} className="observation-card">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={observation.imageUrl}
-        alt={observation.commonName || "Observation"}
+        alt=""
         className="observation-thumb"
         loading="lazy"
       />
       <div className="observation-info">
-        <div className="observation-name">
-          {observation.commonName || observation.error || "Unknown"}
-        </div>
+        <div className="observation-name">{name}</div>
         {observation.scientificName && (
-          <div className="observation-sci">{observation.scientificName}</div>
+          <div className="observation-sci" lang="la">
+            {observation.scientificName}
+          </div>
         )}
         <div className="observation-date">
           {date}
@@ -59,6 +73,7 @@ export function ObservationCard({
         <div
           className="observation-conf"
           style={{ color: confColor(observation.confidence) }}
+          aria-label={`${t("AI confidence", "Confianza de la IA")}: ${observation.confidence}%`}
         >
           {observation.confidence}%
         </div>

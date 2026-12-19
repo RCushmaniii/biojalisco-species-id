@@ -13,16 +13,21 @@ import type { IdentifySuccessResponse, ImageMetadata, LocationInfo, GpsSource } 
 
 type Mode = 'explore' | 'research';
 
+// `confidence` is null for a saved observation that has none. It used to be
+// shown as 75, a number nobody had measured.
+export type ResultTabsData = Omit<IdentifySuccessResponse, 'confidence'> & {
+  confidence: number | null;
+  locationInfo?: LocationInfo | null;
+  imageMetadata?: ImageMetadata | null;
+  gpsSource?: GpsSource;
+  elevation?: number | null;
+  environmentNotes?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+};
+
 interface ResultTabsProps {
-  data: IdentifySuccessResponse & {
-    locationInfo?: LocationInfo | null;
-    imageMetadata?: ImageMetadata | null;
-    gpsSource?: GpsSource;
-    elevation?: number | null;
-    environmentNotes?: string | null;
-    latitude?: number | null;
-    longitude?: number | null;
-  };
+  data: ResultTabsData;
 }
 
 export function ResultTabs({ data }: ResultTabsProps) {
@@ -31,7 +36,10 @@ export function ResultTabs({ data }: ResultTabsProps) {
   const [activeTab, setActiveTab] = useState('about');
 
   const id = data.identification;
-  const conf = typeof data.confidence === 'number' ? data.confidence : 75;
+  const conf = typeof data.confidence === 'number' ? data.confidence : null;
+  // What an outside source confirmed. This is the name and its taxonomy, not
+  // the photo: the wording below says exactly that.
+  const checkedBy = [data.gbif ? 'GBIF' : null, data.enciclovida ? 'CONABIO' : null].filter(Boolean);
   const name = lang === 'es' ? (id.nombre_comun || id.common_name) : id.common_name;
 
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -74,13 +82,13 @@ export function ResultTabs({ data }: ResultTabsProps) {
 
   const exploreTabs = [
     { key: 'about', label: t('About', 'Acerca') },
-    { key: 'habitat', label: t('Habitat & Range', 'Habitat y Rango') },
+    { key: 'habitat', label: t('Habitat & Range', 'Hábitat y rango') },
     ...(hasSimilar ? [{ key: 'similar', label: t('Similar', 'Similares') }] : []),
   ];
 
   const researchTabs = [
-    { key: 'taxonomy', label: t('Taxonomy', 'Taxonomia') },
-    { key: 'conservation', label: t('Conservation', 'Conservacion') },
+    { key: 'taxonomy', label: t('Taxonomy', 'Taxonomía') },
+    { key: 'conservation', label: t('Conservation', 'Conservación') },
     { key: 'sources', label: t('Data Sources', 'Fuentes') },
   ];
 
@@ -94,6 +102,14 @@ export function ResultTabs({ data }: ResultTabsProps) {
           <div className="result-common">{name}</div>
           <div className="result-scientific">{id.scientific_name}</div>
           {id.breed && <div className="result-breed">{id.breed}</div>}
+          <div className="result-provenance">
+            {t('Identified by AI from the photo.', 'Identificada por IA a partir de la foto.')}{' '}
+            {checkedBy.length > 0 &&
+              t(
+                `Name and taxonomy checked against ${checkedBy.join(' and ')}.`,
+                `Nombre y taxonomía cotejados con ${checkedBy.join(' y ')}.`
+              )}
+          </div>
         </div>
       </div>
 
@@ -130,7 +146,7 @@ export function ResultTabs({ data }: ResultTabsProps) {
       <div className="tab-panels">
         {/* Explore mode panels */}
         <div className={`tab-panel ${activeTab === 'about' ? 'active' : ''}`}>
-          <AboutPanel data={data} />
+          <AboutPanel data={data as IdentifySuccessResponse} />
         </div>
         <div className={`tab-panel ${activeTab === 'habitat' ? 'active' : ''}`}>
           <HabitatPanel ecology={data.ecology} geography={data.geography} gbif={data.gbif} />

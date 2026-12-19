@@ -153,7 +153,11 @@ If all three conditions are met, the observation is automatically saved:
 2. `DATABASE_URL` is configured
 3. `BLOB_READ_WRITE_TOKEN` is configured
 
-When persisted, the response includes `id` (UUID) and `imageUrl` (Vercel Blob signed URL).
+When persisted, the response includes `id` (UUID) and `imageUrl` (Vercel Blob signed URL), and the row stores the GBIF and EncicloVida results (`gbif`, `enciclovida`) alongside the identification.
+
+When all three conditions are met the response also carries `saved`: `true` if the observation was stored, `false` if the identification worked and the save did not. The identify page shows a notice on `false`. `saved` is absent when saving was never attempted.
+
+`latitude` and `longitude` are used only when both are finite numbers in range (−90 to 90, −180 to 180). Anything else is treated as "no location". A request body that is not a JSON object answers `400`.
 
 ---
 
@@ -232,7 +236,7 @@ All fields are optional. Only provided fields are updated.
 
 **Status:** `200 OK` -- Returns the updated observation row.
 
-**Status:** `400 Bad Request` -- No valid fields provided.
+**Status:** `400 Bad Request` -- No valid fields provided, or the body is not a JSON object.
 
 **Status:** `404 Not Found` -- Observation not found or not owned by user.
 

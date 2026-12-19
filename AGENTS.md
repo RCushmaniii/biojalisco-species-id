@@ -25,7 +25,7 @@ AI-powered species identification web app for Jalisco biodiversity research. Bui
 - `app/privacy/page.tsx` -- Privacy Policy (11 sections)
 - `app/species-guide/page.tsx` -- Protected species guide (20 Jalisco vertebrates, filterable)
 - `app/observations/page.tsx` -- Public community observation gallery (masonry grid + lightbox)
-- `app/observations/[id]/page.tsx` -- Public single observation detail
+- `app/observations/[id]/page.tsx` -- Single observation detail. Public when approved; a pending or rejected one opens only for its submitter and for reviewers, and is a 404 for everyone else
 - `app/not-found.tsx` -- Custom 404 page
 - `app/(protected)/page.tsx` -- Redirects to /dashboard
 - `app/(protected)/dashboard/page.tsx` -- Dashboard (stats, observation history, contribution banner)
@@ -53,7 +53,7 @@ AI-powered species identification web app for Jalisco biodiversity research. Bui
 - `lib/inaturalist.ts` -- iNaturalist regional species context
 - `lib/gbif.ts` -- GBIF enrichment (verified taxonomy, IUCN, distributions)
 - `lib/enciclovida.ts` -- EncicloVida/CONABIO enrichment (endemic status, NOM-059, indigenous names, Wikipedia)
-- `lib/db/schema.ts` -- Single `observations` table with JSONB columns + featured + imageOrientation + approval workflow fields (status, reviewerNotes, reviewedBy, reviewedAt, originalAiIdentification)
+- `lib/db/schema.ts` -- Single `observations` table with JSONB columns + featured + imageOrientation + stored enrichment (`gbif`, `enciclovida`, null on rows saved before 2026-12-18) + approval workflow fields (status, reviewerNotes, reviewedBy, reviewedAt, originalAiIdentification)
 - `lib/types.ts` -- All TypeScript interfaces including GBIFData, EncicloVidaData
 - `lib/species-data.ts` -- Bilingual species data for 20 protected Jalisco vertebrates
 - `docs/` -- Project documentation (API.md, ARCHITECTURE.md, FEATURES.md, FUNDING.md, ROADMAP.md, APPROVAL-WORKFLOW.md)
@@ -109,14 +109,14 @@ Every external call is best-effort with its own timeout. If a service is slow or
 - **Graceful degradation** -- App works with just OPENAI_API_KEY. Auth (Clerk), persistence (Neon + Blob), and enrichment (iNat + GBIF + EncicloVida) are all optional layers.
 - **Lazy service init** -- `lib/db/index.ts` and `lib/openai.ts` use lazy initialization so builds succeed without env vars.
 - **Server components for data** -- Dashboard, observation detail, and gallery are server components. Identify page is a client component (camera access).
-- **Bilingual** -- `LanguageContext` provides `lang`, `setLang`, and `t(en, es)` helper throughout the app. Gallery lightbox fully bilingual.
+- **Bilingual** -- `LanguageContext` provides `lang`, `setLang`, and `t(en, es)` helper throughout the app. The choice is saved in the browser (`biojalisco-lang`), a first visit follows the browser's language, and `<html lang>` follows the choice. In a server component use `<T en="..." es="..." />` from `components/t.tsx`. Dates take the locale from `lang` (`es-MX` or `en-US`), never a fixed one.
 - **Theme** -- `ThemeContext` provides dark/light toggle. Persists in localStorage, respects prefers-color-scheme.
 - **Grid-stacked panels** -- Tab panels AND testimonial carousel use same CSS grid stacking technique (grid-row: 1, grid-column: 1). Container height = tallest item. Switching toggles opacity/visibility, never changes layout height.
 - **Sticky tab bar** -- Tab navigation sticks to top of viewport when scrolling long panel content.
 - **Two content widths** -- 1200px for home/dashboard/FAQ/gallery, 780px for identify/observation detail.
 - **Navigation** -- Public pages use `PublicNav` component; protected pages use shared layout. Mobile hamburger drawer at < 768px. Logo always links to home.
 - **Gallery layout** -- AI-driven orientation metadata determines grid cell sizing. Featured observations sort first. Click-outside-to-close lightbox.
-- **Approval workflow** -- New observations save as `status: 'pending'`. Public gallery only shows `status: 'approved'`. Roles are set in Clerk `publicMetadata.role`: `'reviewer'` opens the review queue, `'admin'` opens the review queue and the admin area at `/admin` (an admin is always a reviewer; see `lib/auth.ts`). Review queue at `/review` with approve/reject/correct actions. Corrections snapshot original AI data to `originalAiIdentification` JSONB before overwriting. See `docs/APPROVAL-WORKFLOW.md` for full documentation.
+- **Approval workflow** -- New observations save as `status: 'pending'`. Public gallery only shows `status: 'approved'`. Roles are set in Clerk `publicMetadata.role`: `'reviewer'` opens the review queue, `'admin'` opens the review queue and the admin area at `/admin` (an admin is always a reviewer; see `lib/auth.ts`). Review queue at `/review` with approve/reject/correct actions; approve asks for confirmation, and a reviewer can take a published observation down from its page (`unpublish`, back to pending). The review endpoint changes a row only if it is still in the status the action expects, so two reviewers cannot both act (the second gets a 409). A correction changes names only: when the species changes, the detail page withholds the AI's description and ecology (`speciesCorrected` in `components/observation-detail.tsx`). The submitter sees their own pending and rejected observations, with the reviewer's reason; `reviewerNotes` is never sent to anyone else. Corrections snapshot original AI data to `originalAiIdentification` JSONB before overwriting. See `docs/APPROVAL-WORKFLOW.md` for full documentation.
 - **Upload validation** -- JPEG/PNG/WebP/HEIC only, 20MB client + server limit, bilingual error feedback.
 - **SiteFooter** -- Data sources (GBIF, iNaturalist, EncicloVida), partners (UdeG, CONABIO), legal links.
 - **Script policy** -- Scripts run only with the per-request nonce; `'unsafe-inline'` and `'unsafe-eval'` are gone from `script-src` (2026-12-18). Three consequences. Every page renders on demand, so never mark a page `force-static`: it would carry no nonce and never hydrate. A new inline `<script>` needs `nonce={nonce}` the way `app/layout.tsx` does it. A new outside host (script, API call, image, frame) must be added in `lib/csp.ts`, and `next.config.ts` must never set a second policy. `pnpm smoke` fails if any of this slips.
@@ -150,7 +150,13 @@ Audited 2026-12-18. Each line below was checked against the code or live product
 - No offline support -- requires network for identification.
 - No image cropping/rotation UI -- relies on device camera orientation.
 - Blob storage is private (`access: 'private'` in `lib/blob.ts`). Images reach the browser through the public `/api/image` proxy, so anyone holding a blob URL can still view that image, including pending and rejected observations.
-- Observations page heading not yet bilingual (server component, would need client wrapper).
+- **A first visit to any page is redirected through Clerk's development host, crawlers included.** A request with `Accept: text/html` and no cookies gets a 307 to `*.clerk.accounts.dev` and back (measured on production 2026-12-18, also with a Googlebot user agent). That is how a Clerk development instance establishes a session. It means search engines and link previews do not see the pages, and every public page depends on that host being up. The fix is the production Clerk instance, not a change to `middleware.ts`.
+- **The four testimonials on the home page are placeholders** (Robert, 2026-12-18: leave them for now). They carry real-looking names and affiliations, including "CONABIO Collaborator". Replace or remove them before the app is shown outside the team.
+- **`/terms` and `/privacy` are English only**, and the language switch does nothing on them.
+- **Some model-written fields have no Spanish**: fun fact, size, diet, population trend, threats and the taxonomy rank labels stay English in Spanish mode. The model returns `description` and `descripcion` only; the rest needs a prompt and schema change in `lib/openai.ts`.
+- **Clerk's sign-in form is English only.** Localising it needs `@clerk/localizations`. The text around it is bilingual.
+- **The English and Spanish descriptions are generated separately and can disagree.** Live example 2026-12-18: an observation titled "Achoque michoacano" whose Spanish description is about the Pátzcuaro axolotl. A correction changes names only, so a reviewer cannot fix a description; the queue now shows both so the reviewer at least reads what will be published.
+- **Signed-in screens have no automated check.** `pnpm smoke` and CI cover the public surface. The identify flow, the dashboard and the review queue were last checked on 2026-12-18 by rendering their components with sample data, not with a real session.
 
 ## Environment Setup
 

@@ -13,10 +13,11 @@ All species identifications go through an expert review process before appearing
 3. **Results appear immediately** — You see the full identification with taxonomy, ecology, conservation data, and similar species
 4. **Observation is saved as "Pending"** — Your observation is saved to the database but is NOT yet visible in the public gallery
 5. **Check your Dashboard** — Your Dashboard shows all your observations with status badges:
-   - **Pending Review** (orange) — Awaiting expert review
-   - **Approved** — Verified and visible in the community gallery
-   - **Rejected** (red) — Not approved, with reviewer notes explaining why
-6. **No action needed from you** — The research lead reviews and approves observations on their own schedule
+   - **Pending review / En revisión** (orange) — Awaiting expert review
+   - **Approved** — Verified and visible in the community gallery (no badge)
+   - **Not published / No publicada** (red) — Not approved
+6. **Open any of your observations** — Each card opens the observation's own page, whatever its status. A pending one says it is waiting for review and that only you and the reviewers can see it. A rejected one shows the reviewer's reason. Nobody else can open either: they get the same "not found" page as for an address that does not exist. You can delete your own observation from that page.
+7. **No action needed from you** — The research lead reviews and approves observations on their own schedule
 
 ### For the Research Lead (Reviewer)
 
@@ -33,8 +34,8 @@ The reviewer (Dr. Veronica Rosas) has a dedicated **Review Queue** accessible fr
 Click any observation in the queue to expand it. You'll see:
 
 - **Full-size photo** of the animal
-- **AI identification** — species name, scientific name, confidence score
-- **AI description** — what the AI thinks about the species
+- **AI identification** — the English name, the Spanish name and the scientific name, with the AI's own confidence
+- **AI description, in English and in Spanish** — both are published, so both are shown. Read the Spanish one: the two are written separately and can disagree
 - **Taxonomy** — order, family, genus classification
 - **IUCN conservation status**
 - **Field notes** — any environment/habitat notes the researcher added
@@ -44,7 +45,9 @@ Click any observation in the queue to expand it. You'll see:
 
 You have three options for each observation:
 
-**Approve** — One click. The observation appears in the public community gallery immediately. Use this when the AI identification is correct.
+**Approve** — Click **"Approve"**, read the summary of what will become public (photo, names, both descriptions, location), then click **"Publish"**. The observation appears in the public community gallery immediately. Use this when the AI identification is correct.
+
+**Take down** — Approval can be undone. Open the published observation's page while signed in as a reviewer and click **"Take down from gallery"**. It leaves the gallery and returns to the Review Queue as pending, where it can be corrected, approved again or rejected.
 
 **Correct & Approve** — If the AI got the species wrong but you know what it is:
 1. Click **"Correct"**
@@ -52,12 +55,15 @@ You have three options for each observation:
 3. Click **"Correct & Approve"**
 4. The original AI identification is preserved in the database for audit purposes
 5. The corrected identification is what appears in the gallery
+6. A correction changes the **names only**. If you change the species, the public page shows your names and leaves out the AI's description, ecology and taxonomy, because those were written about a different animal. Only the fields you actually changed are sent
 
 **Reject** — If the photo is unusable, not an animal, or otherwise unsuitable:
 1. Click **"Reject"**
 2. Enter a reason (required) — e.g., "Photo too blurry to identify" or "Not a vertebrate"
 3. Click **"Confirm Rejection"**
-4. The observation stays in the researcher's dashboard with the rejection reason visible
+4. The observation stays in the researcher's dashboard, and the researcher reads your reason on the observation's page. Write it for them
+
+If two reviewers act on the same observation, the second is told it was already reviewed and nothing changes.
 
 ## Roles
 
@@ -131,7 +137,7 @@ Researcher takes photo
 |----------|--------|------|-------------|
 | `/api/review` | GET | Reviewer | List pending observations |
 | `/api/review?count=true` | GET | Reviewer | Get pending count (for nav badge) |
-| `/api/review/[id]` | PATCH | Reviewer | Approve, reject, or correct an observation |
+| `/api/review/[id]` | PATCH | Reviewer | Approve, reject, correct or take down an observation |
 
 ### PATCH `/api/review/[id]` Body
 
@@ -165,6 +171,18 @@ Researcher takes photo
   "notes": "Photo too blurry to make a reliable identification"
 }
 ```
+
+**Take down (approved back to pending):**
+```json
+{ "action": "unpublish" }
+```
+
+Rules the endpoint enforces:
+
+- `approve` and `reject` act only on a pending observation; `unpublish` only on an approved one. Anything else answers `409`, including when another reviewer got there first. The status is checked in the same statement that changes it.
+- `reject` needs `notes`. Notes are trimmed and limited to 1,000 characters; names to 200.
+- A body that is not a JSON object answers `400`.
+- The response is `{ "id": "...", "status": "..." }` and nothing else.
 
 ## Migration Notes
 

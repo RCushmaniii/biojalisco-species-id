@@ -5,6 +5,7 @@ import { useLanguage } from '@/hooks/use-language';
 import { ViewfinderIcon, CameraIcon, UploadIcon, SearchIcon, MapPinIcon, CrosshairIcon } from './icons';
 import { extractExif, stripExif, encodeForUpload, MAX_UPLOAD_CHARS, type ExifMetadata } from '@/lib/exif';
 import type { GpsSource } from '@/lib/types';
+import type { GeoStatus } from '@/hooks/use-geolocation';
 import { PIPELINE } from '@/lib/pipeline-config';
 
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
@@ -28,6 +29,8 @@ export interface IdentifyPayload {
 interface CaptureAreaProps {
   onIdentify: (payload: IdentifyPayload) => void;
   isLoading: boolean;
+  /** Where the browser's own location stands, for the no-GPS message. */
+  browserLocation?: GeoStatus;
 }
 
 interface GeocodeSuggestion {
@@ -36,7 +39,7 @@ interface GeocodeSuggestion {
   displayName: string;
 }
 
-export function CaptureArea({ onIdentify, isLoading }: CaptureAreaProps) {
+export function CaptureArea({ onIdentify, isLoading, browserLocation }: CaptureAreaProps) {
   const { t } = useLanguage();
   const [imageData, setImageData] = useState<string | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
@@ -295,8 +298,8 @@ export function CaptureArea({ onIdentify, isLoading }: CaptureAreaProps) {
             <ViewfinderIcon className="icon icon-lg" />
             <p>
               {t(
-                'Drag & drop a photo here, or click to upload\nMammals, birds, reptiles, amphibians \u2014 wild or domestic',
-                'Arrastra una foto aqui, o haz clic para subir\nMamiferos, aves, reptiles, anfibios \u2014 silvestres o domesticos'
+                'Tap or click to choose a photo, or drag one here\nMammals, birds, reptiles, amphibians \u2014 wild or domestic',
+                'Toca o haz clic para elegir una foto, o arrástrala aquí\nMamíferos, aves, reptiles, anfibios \u2014 silvestres o domésticos'
               )}
             </p>
           </div>
@@ -322,21 +325,26 @@ export function CaptureArea({ onIdentify, isLoading }: CaptureAreaProps) {
           <div className="location-search-header">
             <MapPinIcon className="icon" />
             <span>
-              {t(
-                'No GPS found in photo. Where was this taken?',
-                'No se encontro GPS en la foto. ¿Donde fue tomada?'
-              )}
+              {browserLocation === 'granted'
+                ? t(
+                    'This photo has no GPS, so your current location will be used. Taken somewhere else? Search for the place.',
+                    'Esta foto no tiene GPS, así que se usará tu ubicación actual. ¿La tomaste en otro lugar? Busca el sitio.'
+                  )
+                : t(
+                    'This photo has no GPS. Where was it taken?',
+                    'Esta foto no tiene GPS. ¿Dónde la tomaste?'
+                  )}
             </span>
           </div>
           <div className="location-search-input-wrap">
             <input
               type="text"
               className="location-search-input"
-              placeholder={t('Search for a location...', 'Buscar una ubicacion...')}
+              placeholder={t('Search for a location...', 'Buscar una ubicación...')}
               value={locationQuery}
               onChange={(e) => setLocationQuery(e.target.value)}
               autoComplete="off"
-              aria-label={t('Search for a location', 'Buscar una ubicacion')}
+              aria-label={t('Search for a location', 'Buscar una ubicación')}
             />
             {isSearching && <span className="location-search-spinner" />}
           </div>
@@ -408,7 +416,7 @@ export function CaptureArea({ onIdentify, isLoading }: CaptureAreaProps) {
       <div className="actions">
         <button className="btn" onClick={handleCamera}>
           <CameraIcon />
-          {cameraActive ? t('Snap', 'Capturar') : t('Camera', 'Camara')}
+          {cameraActive ? t('Snap', 'Capturar') : t('Camera', 'Cámara')}
         </button>
         <button className="btn" onClick={() => fileInputRef.current?.click()}>
           <UploadIcon />
