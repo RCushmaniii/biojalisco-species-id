@@ -17,13 +17,37 @@ About 130 strings ("identificacion", "Terminos", "Politica"), most in `app/faq/p
 
 **Next:** one dedicated copy PR, es-MX with the `spanish-es-mx` skill.
 
-### Saving an observation while signed in has not been verified since the Drizzle 0.45 upgrade
+### The signed-in flows have not been exercised with a real session
 
-**Medium** · opened 2026-06-22 · blocks: confidence that the core feature works for testers
+**High** · opened 2026-06-22, widened 2026-12-18 · blocks: confidence that the core feature works for testers
 
-Reads are verified (gallery, review queue, admin counts). The write (identify a photo, row lands as `pending`) was not exercised in June or on 2026-12-18; the signed-in checks stubbed `/api/identify` on purpose so no test photo reached production.
+Reads are verified. The write (identify a photo, row lands as `pending`) has not been exercised since the Drizzle 0.45 upgrade. PR 60 then changed every signed-in screen (identify, the member's own observation page, the review queue, take-down). Those were checked by rendering the components with sample data, in both themes and languages, not with a session. All 5 observations in the database are approved, so no pending row has ever met the new access rule in production.
 
-**Next:** Robert identifies one real photo at https://biojalisco.cushlabs.ai/identify and confirms it appears at https://biojalisco.cushlabs.ai/review.
+**Next:** Robert, signed in at https://biojalisco.cushlabs.ai/identify, identifies one real photo, then: (1) opens it from https://biojalisco.cushlabs.ai/dashboard and sees "Awaiting expert review"; (2) opens the same address in a private window and gets "Page Not Found"; (3) approves it at https://biojalisco.cushlabs.ai/review after the confirmation step; (4) takes it down again from its page.
+
+### The English and Spanish descriptions can disagree, and a reviewer cannot edit them
+
+**Medium** · opened 2026-12-18 · blocks: trust in what the gallery publishes
+
+The model writes the two separately. Live example: the observation titled "Achoque michoacano" has a Spanish description about the Pátzcuaro axolotl. A correction changes names only. The queue now shows both texts before publishing, which catches it but cannot fix it.
+
+**Next:** let a reviewer edit `description` and `descripcion` in the correction form (`components/review-queue.tsx`, `app/api/review/[id]/route.ts`). For the live record, Dr. Rosas decides which species it is.
+
+### Home page testimonials are placeholders with real-looking names
+
+**Medium** · opened 2026-12-18 · blocks: showing the app outside the team
+
+Four named people and affiliations, one "CONABIO Collaborator". Robert, 2026-12-18: leave them for now.
+
+**Next:** replace with real quotes, or remove `components/testimonial-carousel.tsx` from the home page, before anyone outside the team sees it.
+
+### Spanish gaps that need more than copy
+
+**Low** · opened 2026-12-18 · blocks: a fully Spanish experience
+
+`/terms` and `/privacy` are English only. Fun fact, size, diet, trend, threats and taxonomy ranks stay English (the model returns only two Spanish fields). Clerk's sign-in form is English.
+
+**Next:** extend the model's schema in `lib/openai.ts` for the Spanish fields; add `@clerk/localizations`; legal pages wait for the aviso de privacidad.
 
 ### Protected species are published with exact coordinates
 
@@ -41,9 +65,9 @@ Gallery and detail pages show latitude and longitude to four decimals. iNaturali
 
 ### Production uses a Clerk development instance
 
-**Low while testing** · opened 2026-12-18 · blocks: onboarding real users
+**Medium, raised 2026-12-18 evening** · opened 2026-12-18 · blocks: onboarding real users, search indexing, link previews
 
-Deliberate for now (Robert, 2026-12-18). **Next:** create a production instance on `biojalisco.cushlabs.ai` before the research team is invited. `lib/csp.ts` follows the key, so no policy change is needed.
+Deliberate for now (Robert, 2026-12-18). Measured the same evening: a first visit with no cookies, a crawler included, gets a 307 through `*.clerk.accounts.dev` before any public page. Search engines and link previews do not see the site, and every public page depends on that host. **Next:** create a production instance on `biojalisco.cushlabs.ai` before the research team is invited. `lib/csp.ts` follows the key, so no policy change is needed.
 
 ### `next dev` appends a Next.js agent-rules block to `AGENTS.md`
 
@@ -60,6 +84,39 @@ Written by Next 16.5.3 itself (`node_modules/next/dist/server/lib/generate-agent
 On Vercel a non-GET request to a path that does not exist answers 200 with the not-found page. `/api/geocode` has no rate limit. Dependabot alerts 109, 111 (minimatch, dev only), 112, 113 (semver) and PRs 47, 48 wait for the monthly pass. Image URLs contain the submitter's Clerk user id.
 
 **Next:** fold into the next maintenance PR; none is urgent.
+
+---
+
+## Session: 2026-12-18 (evening)
+
+### Accomplished
+
+- Ran the UX designer and QA engineer specialists against frozen commit `2a511d1`. Both returned REVISE. Reproduced each finding before fixing it.
+- PR 60 (`412d8d7`), one batch: a member's own pending or rejected observation opens with its status and the reviewer's reason (was a 404); Delete shown to the owner only (was on every public page); approve confirms first and shows both languages; reviewers can take an observation down; the review endpoint is atomic on status (409 for the second reviewer); corrected species no longer show the AI's text about another animal.
+- GBIF and EncicloVida results are now stored with each observation (migration `0002`, two nullable columns, applied before the merge). Confidence is labelled and a missing value is a dash, not 75.
+- Language choice persists, follows the browser, sets `<html lang>`; dashboard, review, gallery, badges and dates are bilingual. Identify page explains failures, reports a failed save, shows progress.
+- Phone fixes: gallery names on touch, lightbox link and arrow keys, no sideways scroll on `/privacy` and `/sign-in`, closed menu takes no Tab stops, call to action at the top of the home page.
+- Checks: typecheck, lint, build, smoke 25/25, 59 of 60 local browser checks, 21 of 21 against production, runtime log empty.
+
+### Decisions Made
+
+- `middleware.ts` not touched for the Clerk first-visit redirect: the real fix is the production Clerk instance, and the auth flow is a shared path.
+- Testimonials left in place: Robert's call, recorded as a known issue.
+- No test row was written to production to exercise the pending-observation rule; it is on Robert's check list instead.
+
+### Immediate Next Steps
+
+- [ ] Robert runs the four signed-in checks listed under Open Items (don't break what pays comes first: this is the core feature, unverified).
+- [ ] Reviewer can edit the two descriptions.
+- [ ] Clerk production instance.
+
+### Technical Debt
+
+- No automated check covers a signed-in screen. Nine lint warnings, one new (`contexts/language-context.tsx`, same pattern as the theme context).
+
+### Open Questions / Blockers
+
+- None that block. Which species the "Achoque michoacano" record is: Dr. Rosas.
 
 ---
 
