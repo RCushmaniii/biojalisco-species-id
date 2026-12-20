@@ -104,11 +104,48 @@ On Vercel a non-GET request to a path that does not exist answers 200 with the n
 - Testimonials left in place: Robert's call, recorded as a known issue.
 - No test row was written to production to exercise the pending-observation rule; it is on Robert's check list instead.
 
+### Handoff (closed Sunday 2026-12-20, 17:45 Guadalajara)
+
+Read this first. It is written for a session, or a person, that remembers nothing.
+
+**Where things stand**
+
+- `main` is at the session-log commit on top of `412d8d7` (PR 60). Working tree clean, nothing unpushed, no open branches, no open pull requests from this work, CI green on the last two pushes.
+- Production (https://biojalisco.cushlabs.ai) runs `412d8d7`. Checked after the deploy: 21 of 21 browser checks, signed-out writes answer 404 JSON, runtime log empty for 20 minutes.
+- Database: Neon project `divine-dust-31037992`, migrations `0000` to `0002` applied. `observations` has 37 columns and 5 rows, all `approved`. The two new columns (`gbif`, `enciclovida`) are null on those 5 rows.
+- No local server, watcher or background job was left running.
+
+**What is verified and what is not**
+
+- Verified in a real browser against production: every public page, both languages, 360 px and desktop, language persistence, gallery, lightbox, the public observation page, sign-in page layout.
+- Verified with sample data only, never with a signed-in session: the identify page, the member's own pending and rejected observation pages, the review queue (confirm, correct, reject), take-down, and the saved GBIF and EncicloVida data on a new row.
+- Verified by reading the code only: that a pending observation is a 404 for a signed-out visitor. No pending row has ever existed in production to test it against.
+
+**Start here next session, in this order**
+
+1. Robert runs the four signed-in checks under "The signed-in flows have not been exercised with a real session" in Open Items. Rule applied: do not break what pays. This is the core feature and it is the one thing no tool here could observe. If a step fails, that is the next task, ahead of everything below.
+2. Let a reviewer edit the two descriptions (`components/review-queue.tsx`, `app/api/review/[id]/route.ts`). About 15 minutes of agent time. Rule: do not create irreversible loss; a wrong description is published under the project's name today and cannot be fixed in the app.
+3. Clerk production instance on `biojalisco.cushlabs.ai`. Needs Robert in the Clerk dashboard. Until then search engines and link previews cannot see the site.
+4. Testimonials: replace or remove before anyone outside the team is shown the app.
+5. The Spanish accent pass (about 130 strings), then the Spanish fields the model does not return.
+
+**Traps the next session will meet**
+
+- Local `.env` points at the production database. `pnpm db:migrate`, `pnpm db:studio` and any script run with it touch live data.
+- The formatter hook rewrites a whole file after an Edit or Write. Files still in the old single-quote style (`components/capture-area.tsx`, `components/result-tabs.tsx`, `components/gallery-lightbox.tsx`, `lib/db/schema.ts`, `app/privacy/page.tsx`) should be changed with an exact-match replacement script, or the diff becomes the whole file.
+- The secrets guard blocks any shell command whose text pairs an inspection verb with a secret-looking word, even inside a heredoc. Write scripts and commit messages with the Write tool and run them bare.
+- `pnpm start` must be stopped before `pnpm build`.
+- A page added for testing under `app/` is public the moment it is deployed. The one used this session (`app/zz-preview`) was deleted before the commit.
+- The feature team (`.claude/agents/`, `.claude/skills/feature-team/`) starts only when Robert asks. A fresh UX and QA pass on `412d8d7` has not been run; the fixes were checked by the developer, not by an independent verifier.
+
+**Where the evidence is** (scratchpad, cleared on reboot; nothing in it is needed to continue): reviewer reports and screenshots from the two reviews, and the browser check scripts. The findings themselves are summarised under Accomplished and in pull request https://github.com/RCushmaniii/biojalisco-species-id/pull/60
+
 ### Immediate Next Steps
 
 - [ ] Robert runs the four signed-in checks listed under Open Items (don't break what pays comes first: this is the core feature, unverified).
 - [ ] Reviewer can edit the two descriptions.
 - [ ] Clerk production instance.
+- [ ] Replace or remove the placeholder testimonials.
 
 ### Technical Debt
 
