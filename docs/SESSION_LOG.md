@@ -110,7 +110,8 @@ Read this first. It is written for a session, or a person, that remembers nothin
 
 **Where things stand**
 
-- `main` is at the session-log commit on top of `412d8d7` (PR 60). Working tree clean, nothing unpushed, no open branches, no open pull requests from this work, CI green on the last two pushes.
+- `main` is at the session-log commit on top of `412d8d7` (PR 60). Working tree clean, nothing unpushed, no open pull requests from this work, CI green on the last two pushes.
+- **One branch from a different session is unfinished: `fix/real-screenshots-honest-claims`.** One commit (`adcbe0f`, 2026-12-19 19:13, "real product screenshots and honest claims"), local only: never pushed, no pull request. It lives in a temporary worktree under another session's scratchpad folder, which a reboot can clear. This session did not create it and did not touch it. It was cut from `main` before the handoff commit, so it needs a rebase. Decide: push it and open a pull request, or drop it.
 - Production (https://biojalisco.cushlabs.ai) runs `412d8d7`. Checked after the deploy: 21 of 21 browser checks, signed-out writes answer 404 JSON, runtime log empty for 20 minutes.
 - Database: Neon project `divine-dust-31037992`, migrations `0000` to `0002` applied. `observations` has 37 columns and 5 rows, all `approved`. The two new columns (`gbif`, `enciclovida`) are null on those 5 rows.
 - No local server, watcher or background job was left running.
