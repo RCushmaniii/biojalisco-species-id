@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^7.15.2",
-    "@neondatabase/serverless": "^0.10.4",
+    "@neondatabase/serverless": "^1.2.2",
     "@sentry/nextjs": "^11.28.0",
     "@vercel/blob": "^2.9.0",
     "drizzle-orm": "^0.45.4",
